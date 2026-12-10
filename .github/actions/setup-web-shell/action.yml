@@ -1,0 +1,25 @@
+name: Setup Web Shell build environment
+description: Installs Node 24, pnpm, cached pnpm store, and frozen root + mobile dependencies.
+
+runs:
+  using: composite
+  steps:
+    - name: Setup pnpm
+      uses: pnpm/action-setup@v4
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: 24
+        cache: pnpm
+        cache-dependency-path: |
+          pnpm-lock.yaml
+          mobile/pnpm-lock.yaml
+
+    - name: Install root build dependencies
+      shell: bash
+      run: pnpm install --frozen-lockfile
+
+    - name: Install mobile Web Shell dependencies
+      shell: bash
+      run: pnpm --dir mobile install --frozen-lockfile

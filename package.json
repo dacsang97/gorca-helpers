@@ -1,0 +1,24 @@
+{
+  "name": "gorca-helpers",
+  "version": "1.4.214",
+  "private": true,
+  "description": "Standalone Orca Web Shell and auxiliary helper assets for GOrca",
+  "packageManager": "pnpm@12.18.0+sha512.9d7882d5dc82147ecfc4e062aa34834e0ad0296710a1837a1115ae012127d36b7109e321ac1598a1dd0a65597681b1e99917e12ed0d749eae91187943363beb3",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "install:all": "pnpm install --frozen-lockfile && pnpm --dir mobile install --frozen-lockfile",
+    "build:web-shell": "node config/scripts/build/mobile-web-app/build-mobile-web-app-bundle.mjs",
+    "verify:web-shell": "node config/scripts/build/mobile-web-app/verify-mobile-web-app-bundle.mjs",
+    "build": "pnpm run build:web-shell && pnpm run verify:web-shell",
+    "package:web-shell": "pnpm run build && mkdir -p dist && tar -C out -czf dist/orcad-mobile-web.tar.gz mobile-web && (cd dist && sha256sum orcad-mobile-web.tar.gz > SHA256SUMS.txt)"
+  },
+  "devDependencies": {
+    "@eslint-community/regexpp": "4.12.2",
+    "esbuild": "^0.28.2",
+    "oxc-transform-react": "~0.152.0",
+    "typescript-api": "npm:typescript@6.0.3",
+    "zod": "~4.6.7"
+  }
+}

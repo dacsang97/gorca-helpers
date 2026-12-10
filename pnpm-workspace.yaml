@@ -1,0 +1,8 @@
+# Keep root minimal; mobile/ manages its own independent pnpm-lock.yaml & patches.
+packages:
+  - src/packages/process-host
+
+shamefullyHoist: true
+
+allowBuilds:
+  esbuild: true

@@ -1,0 +1,157 @@
+name: Release Web Shell
+
+on:
+  push:
+    tags:
+      - 'web-shell-v*'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Release tag (e.g. web-shell-v1.0.0). Blank auto-generates web-shell-v<version>-<shortsha>.'
+        required: false
+        default: ''
+      publish_release:
+        description: 'Publish artifacts to a GitHub Release'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-web-shell-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build & verify Orca Web Shell
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-web-shell
+
+      - name: Build and verify reproducible Web Shell bundle
+        shell: bash
+        run: pnpm run build
+
+      - name: Package orcad-mobile-web.tar.gz and checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s out/mobile-web/manifest.json
+          mkdir -p dist
+          tar -C out -czf dist/orcad-mobile-web.tar.gz mobile-web
+          bytes=$(stat -c%s dist/orcad-mobile-web.tar.gz)
+          if (( bytes <= 0 || bytes > 67108864 )); then
+            echo "Archive size ${bytes} exceeds GOrca 64 MiB limit" >&2
+            exit 1
+          fi
+          (
+            cd dist
+            sha256sum orcad-mobile-web.tar.gz > SHA256SUMS.txt
+            sha256sum -c SHA256SUMS.txt
+          )
+          cp out/mobile-web/manifest.json dist/manifest.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: orcad-mobile-web
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    name: Publish GitHub Release
+    needs: [build]
+    if: github.event_name == 'push' || inputs.publish_release == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: orcad-mobile-web
+          path: release-assets
+
+      - name: Verify checksums and resolve tag
+        id: meta
+        shell: bash
+        env:
+          INPUT_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          (
+            cd release-assets
+            sha256sum -c SHA256SUMS.txt
+          )
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            TAG="${GITHUB_REF_NAME}"
+          elif [[ -n "${INPUT_TAG}" ]]; then
+            TAG="${INPUT_TAG}"
+          else
+            PKG_VER="$(node -p "require('./package.json').version")"
+            SHORT_SHA="$(git rev-parse --short=7 HEAD)"
+            TAG="web-shell-v${PKG_VER}-${SHORT_SHA}"
+          fi
+          if [[ ! "${TAG}" =~ ^web-shell-v[0-9]+\.[0-9]+\.[0-9]+.*$ ]]; then
+            echo "Tag ${TAG} must match web-shell-vX.Y.Z*" >&2
+            exit 1
+          fi
+          BUILD_ID="$(node -p "require('./release-assets/manifest.json').buildId")"
+          ASSET_COUNT="$(node -p "require('./release-assets/manifest.json').assets.length")"
+          UPSTREAM_SHA="$(node -p "require('./UPSTREAM_ORCA.json').upstreamCommit")"
+          rm -f release-assets/manifest.json
+          {
+            echo "tag=${TAG}"
+            echo "build_id=${BUILD_ID}"
+            echo "asset_count=${ASSET_COUNT}"
+            echo "upstream_sha=${UPSTREAM_SHA}"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "### Release \`${TAG}\`"
+            echo "- \`buildId\`: \`${BUILD_ID}\`"
+            echo "- Assets: \`${ASSET_COUNT}\`"
+            echo "- Upstream Orca baseline: \`${UPSTREAM_SHA}\`"
+            echo '```'
+            cat release-assets/SHA256SUMS.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Create or update GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          BUILD_ID: ${{ steps.meta.outputs.build_id }}
+          ASSET_COUNT: ${{ steps.meta.outputs.asset_count }}
+          UPSTREAM_SHA: ${{ steps.meta.outputs.upstream_sha }}
+        run: |
+          set -euo pipefail
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" release-assets/* --clobber
+          else
+            gh release create "${TAG}" release-assets/* \
+              --title "Orca Web Shell ${TAG}" \
+              --notes-file <(
+                printf "## Orca Web Shell (\`orcad-mobile-web.tar.gz\`) for GOrca\n\n"
+                printf "- Commit: \`%s\`\n" "${GITHUB_SHA}"
+                printf "- Reproducible \`buildId\`: \`%s\`\n" "${BUILD_ID}"
+                printf "- Verified assets: \`%s\`\n" "${ASSET_COUNT}"
+                printf "- Locked upstream Orca baseline: \`%s\`\n" "${UPSTREAM_SHA}"
+                printf "- Platform-independent static bundle (macOS, Windows, Linux)\n\n"
+                printf "### SHA-256 Checksums\n\`\`\`\n"
+                cat release-assets/SHA256SUMS.txt
+                printf "\`\`\`\n"
+              )
+          fi

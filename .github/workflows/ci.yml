@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web-shell:
+    name: Build & verify Orca Web Shell
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-web-shell
+
+      - name: Build and verify reproducible Web Shell bundle
+        shell: bash
+        run: pnpm run build
+
+      - name: Verify tarball packaging and GOrca size budget
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s out/mobile-web/manifest.json
+          mkdir -p dist
+          tar -C out -czf dist/orcad-mobile-web.tar.gz mobile-web
+          bytes=$(stat -c%s dist/orcad-mobile-web.tar.gz)
+          echo "Packaged orcad-mobile-web.tar.gz (${bytes} bytes)"
+          # GOrca enforces a 64 MiB maxArchive ceiling in internal/orcahelpers.
+          if (( bytes <= 0 || bytes > 67108864 )); then
+            echo "Archive size ${bytes} exceeds GOrca 64 MiB limit" >&2
+            exit 1
+          fi
