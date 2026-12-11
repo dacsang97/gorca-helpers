@@ -8559,7 +8559,8 @@
     },
     "memoryHistory": {
       "tidyUp": "Tidy-up"
-    }
+    },
+    "newAgentChatUnavailable": "Unavailable"
   },
   "mobileWebShell": {
     "terminalDirectionPad": {
