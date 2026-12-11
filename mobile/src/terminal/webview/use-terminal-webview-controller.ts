@@ -13,10 +13,7 @@ import { useTerminalWebViewReadyPromises } from './terminal-webview-ready-promis
 import { createTerminalDocumentWrites } from '../output-flow/terminal-output-ack'
 import { isTerminalGestureInput } from '../pointer-input/terminal-gesture-input'
 import { DEFAULT_TERMINAL_FONT_STYLE } from '../preferences/terminal-font-style'
-import {
-  terminalChromeColors,
-  useTerminalDocumentSettingsSync
-} from './use-terminal-document-settings-sync'
+import { useTerminalDocumentSettingsSync } from './use-terminal-document-settings-sync'
 
 // Share readiness, queues, coalescing and imperative handles across hosts; only document command/notify transport differs.
 
@@ -97,6 +94,18 @@ export function useTerminalWebViewController(
     [pendingMessages, sendToDocument]
   )
 
+  const { hostSettingsRef, syncOnReady, resetSyncedPredictiveEcho, predictiveEchoMethods } =
+    useTerminalDocumentSettingsSync({
+      postMessage,
+      terminalTheme,
+      hostSettings,
+      interactionActive,
+      textScale,
+      fontStyle,
+      isWebReadyRef,
+      sendToDocument
+    })
+
   // Native coalesces busy PTY output to avoid paying bridge/IPC/paint overhead for every stream frame.
   const writeCoalescer = useMemo(
     () =>
@@ -126,27 +135,11 @@ export function useTerminalWebViewController(
         onWebReady?.()
       }
       // Reload drops commands; readiness must restore the selected theme even if its React value did not change.
-      sendToDocument({ type: 'set-interaction-active', active: interactionActive })
-      sendToDocument({ type: 'set-theme', terminalTheme })
-      sendToDocument({ type: 'set-chrome', chrome: terminalChromeColors() })
+      syncOnReady(notifyParent)
       flushPendingMessages()
     },
-    [
-      interactionActive,
-      clearEngineError,
-      clearWebReadyWatchdog,
-      flushPendingMessages,
-      onWebReady,
-      sendToDocument,
-      terminalTheme
-    ]
+    [clearEngineError, clearWebReadyWatchdog, flushPendingMessages, onWebReady, syncOnReady]
   )
-
-  useEffect(() => {
-    if (isWebReadyRef.current) {
-      sendToDocument({ type: 'set-interaction-active', active: interactionActive })
-    }
-  }, [sendToDocument, interactionActive])
 
   const receive = useCallback(
     (msg: Record<string, unknown>) => {
@@ -218,17 +211,10 @@ export function useTerminalWebViewController(
     promises.abortReady()
     pendingMessages.clear()
     writeCoalescer.clear()
+    resetSyncedPredictiveEcho()
     cellBoxRef.current = null
     armWebReadyWatchdog()
-  }, [armWebReadyWatchdog, pendingMessages, promises, writeCoalescer])
-
-  const hostSettingsRef = useTerminalDocumentSettingsSync(postMessage, terminalTheme, hostSettings)
-
-  // The document ignores a repeat of what it already shows, so one effect can resend both.
-  useEffect(() => {
-    postMessage({ type: 'set-font-scale', fontScale: textScale })
-    postMessage({ type: 'set-font-style', fontStyle })
-  }, [postMessage, textScale, fontStyle.font, fontStyle.lineHeight, fontStyle.weight])
+  }, [armWebReadyWatchdog, pendingMessages, promises, resetSyncedPredictiveEcho, writeCoalescer])
 
   const fitDimensions = useCallback(
     (frame: TerminalFrame) => {
@@ -242,8 +228,8 @@ export function useTerminalWebViewController(
   )
 
   const handle = useMemo<TerminalWebViewHandle>(
-    () =>
-      createTerminalWebViewImperativeHandle({
+    () => ({
+      ...createTerminalWebViewImperativeHandle({
         armWebReadyWatchdog,
         cellBoxRef,
         engineError,
@@ -260,12 +246,15 @@ export function useTerminalWebViewController(
         textScale,
         writeCoalescer
       }),
+      ...predictiveEchoMethods
+    }),
     [
       armWebReadyWatchdog,
       engineError,
       fitDimensions,
       pingsOnForegroundRecovery,
       postMessage,
+      predictiveEchoMethods,
       promises,
       sendToDocument,
       terminalTheme,
