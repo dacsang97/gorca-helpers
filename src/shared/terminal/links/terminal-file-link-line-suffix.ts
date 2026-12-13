@@ -125,6 +125,26 @@ function withEnclosedLineSuffix(
   return location.line === null ? link : { ...withoutPathSuffix(link, swallowed), ...location }
 }
 
+// Puppet prints `(file: <path>, line: <line>[, column: <column>])`; the labels follow the path.
+const PUPPET_FILE_PREFIX = '(file: '
+const PUPPET_LOCATION_SUFFIX_REGEX = /, line: (\d+)(?:, column: (\d+))?\)/y
+
+function withPuppetLocationSuffix(
+  link: ParsedTerminalFileLink,
+  lineText: string
+): ParsedTerminalFileLink {
+  if (link.line !== null) {
+    return link
+  }
+  if (!lineText.endsWith(PUPPET_FILE_PREFIX, link.startIndex)) {
+    return link
+  }
+  PUPPET_LOCATION_SUFFIX_REGEX.lastIndex = link.endIndex
+  const match = PUPPET_LOCATION_SUFFIX_REGEX.exec(lineText)
+  const location = parseLineColumn(match?.[1], match?.[2])
+  return location.line === null ? link : { ...link, ...location }
+}
+
 // Babel prints `SyntaxError: path: <message> (<line>:<col>)` with a 0-based column; Prettier prints
 // `path: SyntaxError: <message> (<line>:<col>)` with a 1-based one. Only a location ending the line counts, so
 // prose that merely mentions a range is not read as one.
@@ -169,6 +189,35 @@ function withMessageLocationSuffix(
     lineEnd.lineDigits,
     isPrettierError ? lineEnd.columnDigits : oneBasedColumnDigits(lineEnd.columnDigits)
   )
+  return location.line === null ? link : { ...link, ...location }
+}
+
+// rustdoc names a doc test `path - Item::path (line 12)`, or `path - (line 12)` for crate docs, and strips spaces from
+// the item path; libtest prints the name in `test NAME ... FAILED`, the failures list and `---- NAME stdout ----`.
+const RUST_DOCTEST_LINE_SUFFIX_REGEX = / - (?:\S+ )?\(line (\d+)\)/y
+
+function withRustDoctestLine(
+  link: ParsedTerminalFileLink,
+  lineText: string
+): ParsedTerminalFileLink {
+  if (link.line !== null) {
+    return link
+  }
+  RUST_DOCTEST_LINE_SUFFIX_REGEX.lastIndex = link.endIndex
+  const location = parseLineColumn(RUST_DOCTEST_LINE_SUFFIX_REGEX.exec(lineText)?.[1], undefined)
+  return location.line === null ? link : { ...link, ...location }
+}
+
+// NAG prints `Error: path, line 12: message`; PGI and NVIDIA HPC print `message (path: 12)`.
+const FORTRAN_LINE_SUFFIX_REGEX = /, line (\d+)(?!\w)|: (\d+)\)/y
+
+function withFortranLine(link: ParsedTerminalFileLink, lineText: string): ParsedTerminalFileLink {
+  if (link.line !== null || !FORTRAN_PATH_REGEX.test(link.pathText)) {
+    return link
+  }
+  FORTRAN_LINE_SUFFIX_REGEX.lastIndex = link.endIndex
+  const match = FORTRAN_LINE_SUFFIX_REGEX.exec(lineText)
+  const location = parseLineColumn(match?.[1] ?? match?.[2], undefined)
   return location.line === null ? link : { ...link, ...location }
 }
 
@@ -257,7 +306,10 @@ export function createTerminalLineSuffixReader(
       PAREN_LINE_SUFFIX_REGEX
     )
     resolved = withToolLineSuffix(resolved, lineText)
+    resolved = withPuppetLocationSuffix(resolved, lineText)
     resolved = withMessageLocationSuffix(resolved, lineText, lineEnd)
+    resolved = withRustDoctestLine(resolved, lineText)
+    resolved = withFortranLine(resolved, lineText)
     return withTrailingColumnSuffix(resolved, lineText)
   }
 }
