@@ -1,6 +1,7 @@
 import type { RuntimeTerminalPathResolution } from '../../../../src/shared/terminal/runtime-terminal-file-path'
 import { terminalArtifactPathResolve as fileTapPathResolve } from '../preview/mobile-file-preview-operations'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
+import { translate as t } from '../../i18n/mobile-i18n'
 
 const FILE_TAP_TIMEOUT_PATTERN = /timed?\s*out|\bETIMEDOUT\b/i
 const RAW_TRANSPORT_DETAIL_PATTERN =
@@ -25,7 +26,9 @@ export function fileTapTransportErrorMessage(error: unknown, pathText: string): 
     error instanceof Error ? error.message : typeof error === 'string' ? error : ''
   ).trim()
   if (FILE_TAP_TIMEOUT_PATTERN.test(raw)) {
-    return pathText ? `Timed out opening ${pathText}` : 'Timed out waiting for the host'
+    return pathText
+      ? t('files.markdownFileLink.timedOut', 'Timed out opening {{path}}', { path: pathText })
+      : t('files.markdownFileLink.timedOutHost', 'Timed out waiting for the host')
   }
   return !raw || RAW_TRANSPORT_DETAIL_PATTERN.test(raw) || raw.length > 160 ? undefined : raw
 }

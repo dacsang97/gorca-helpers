@@ -15,7 +15,7 @@
     "package:web-shell": "pnpm run build && mkdir -p dist && tar -C out -czf dist/orcad-mobile-web.tar.gz mobile-web && (cd dist && sha256sum orcad-mobile-web.tar.gz > SHA256SUMS.txt)"
   },
   "devDependencies": {
-    "@eslint-community/regexpp": "4.12.2",
+    "@eslint-community/regexpp": "4.12.4",
     "esbuild": "^0.28.2",
     "oxc-transform-react": "~0.152.0",
     "typescript-api": "npm:typescript@6.0.3",
