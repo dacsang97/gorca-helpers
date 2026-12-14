@@ -1,6 +1,5 @@
 import { previewError, type MobileFilePreviewResult } from './preview/mobile-file-preview-response'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { recomputeOn } from '../hooks/recompute-on'
 import { View } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ChevronLeft, Pencil, Save } from 'lucide-react-native'
@@ -10,6 +9,7 @@ import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-hos
 import { useWorkspaceRouteHandoff } from '../navigation/workspace-route-handoff'
 import { getWorktreeLabel } from '../worktree/row-presentation/worktree-label'
 import { useWorkspaceClient } from '../worktree/execution-hosts/use-workspace-client'
+import { useMobileFilePreviewLoad } from './preview/use-mobile-file-preview-load'
 import { useMobileFilePreviewRetry } from './preview/use-mobile-file-preview-retry'
 import { loadMobileFilePreview } from './preview/mobile-file-preview-request'
 import { MobileFilePreviewDiscardModal } from './preview/MobileFilePreviewDiscardModal'
@@ -27,10 +27,7 @@ import {
   displayNameFromPreviewPath,
   type MobileFilePreviewRouteState
 } from './preview/mobile-file-preview-route'
-import {
-  useSeededPreviewRouteSource,
-  workspaceFilePreviewDocumentKey
-} from './preview/mobile-file-preview-source'
+import { previewSourceFromRoute, sourceKeyForPreview } from './preview/mobile-file-preview-source'
 import { normalizeMobileFilePreviewLineColumn } from './preview/mobile-file-preview-line-column'
 import {
   hasUnsavedMobileFilePreviewDraft,
@@ -51,7 +48,7 @@ import {
 import { dropDocumentEditDraft } from '../drafts/document-edit-draft-rows'
 import { useThemedStyles } from '../theme/themed-styles'
 
-import { MobileChatAttachmentRoute } from './attachments/MobileChatAttachmentFilePreview'
+import { MobileChatAttachmentRoute } from './attachments/MobileChatAttachmentRoute'
 
 type Props = {
   route: MobileFilePreviewRouteState
@@ -66,15 +63,19 @@ export const MobileFilePreviewScreen = ({ route }: Props) =>
 
 function WorkspaceFilePreviewScreen({ route }: Props) {
   const executionHost = useWorkspaceExecutionHost()
-  return (
-    <MobileFilePreviewDocument
-      key={workspaceFilePreviewDocumentKey(route, executionHost)}
-      route={route}
-    />
+  const documentKey = JSON.stringify(
+    route.ok
+      ? [
+          route.params.hostId,
+          executionHost,
+          sourceKeyForPreview(previewSourceFromRoute(route.params))
+        ]
+      : ['invalid', route.message]
   )
+  return <MobileFilePreviewDocument key={documentKey} route={route} routeKey={documentKey} />
 }
 
-function MobileFilePreviewDocument({ route }: Props) {
+function MobileFilePreviewDocument({ route, routeKey }: Props & { routeKey: string }) {
   const styles = useThemedStyles(filePreviewStylesSheet)
   const t = useMobileTranslation()
   const executionHost = useWorkspaceExecutionHost()
@@ -88,13 +89,17 @@ function MobileFilePreviewDocument({ route }: Props) {
       : previewError(route.message)
   )
   const draftSourceKeyRef = useRef<string | null>(null)
-  const {
-    previewSource,
-    setPreviewSource,
-    previewSourceKey,
-    routePreviewSourceKey,
-    routePreviewSeedKey
-  } = useSeededPreviewRouteSource(previewParams)
+  const routePreviewSource = useMemo(
+    () => (previewParams ? previewSourceFromRoute(previewParams) : null),
+    [previewParams]
+  )
+  const [previewSource, setPreviewSource] = useState(routePreviewSource)
+  const previewSourceKey = useMemo(() => sourceKeyForPreview(previewSource), [previewSource])
+  const routePreviewSourceKey = useMemo(
+    () => sourceKeyForPreview(routePreviewSource),
+    [routePreviewSource]
+  )
+  const routeRef = useRef(route)
   const previewSourceKeyRef = useRef(previewSourceKey)
   // Grant-only refreshes keep the source key, so loads read the source here instead of re-running.
   const previewSourceRef = useRef(previewSource)
@@ -107,7 +112,15 @@ function MobileFilePreviewDocument({ route }: Props) {
     [previewParams]
   )
 
+  // Re-seed by source key so same-file re-renders keep any refreshed terminal artifact grant intact.
+  const [seededRouteSourceKey, setSeededRouteSourceKey] = useState(routePreviewSourceKey)
+  if (seededRouteSourceKey !== routePreviewSourceKey) {
+    setSeededRouteSourceKey(routePreviewSourceKey)
+    setPreviewSource(routePreviewSource)
+  }
+
   useEffect(() => {
+    routeRef.current = route
     previewSourceKeyRef.current = previewSourceKey
     previewSourceRef.current = previewSource
   })
@@ -127,34 +140,43 @@ function MobileFilePreviewDocument({ route }: Props) {
   // Rendered Markdown artifacts open to read (with an Edit button); plain text artifacts open in the editor.
   const editing = canEdit && ((isArtifact && !isMarkdownPreview) || editRequested)
   const draftLoaded = draftSourceKeyRef.current === previewSourceKey
-  const onSaved = useMemo(
-    () => (fileText: string, draftUnchanged: boolean) => {
-      setPreview((current) => previewWithSavedText(current, fileText))
-      if (draftUnchanged) {
-        setEditRequested(false)
-      }
-    },
-    []
-  )
+  const onSaved = useCallback((fileText: string, draftUnchanged: boolean) => {
+    setPreview((current) => previewWithSavedText(current, fileText))
+    // Typing during the save keeps the editor open on the newer draft.
+    if (draftUnchanged) {
+      setEditRequested(false)
+    }
+  }, [])
   const {
-    draftContent, setDraftContent, savedContent, draftContentRef, savedContentRef,
-    conflict, saveError, setSaveError, saving, acceptLoaded, revertDraft, save
+    draftContent,
+    setDraftContent,
+    savedContent,
+    draftContentRef,
+    savedContentRef,
+    conflict,
+    saveError,
+    setSaveError,
+    saving,
+    acceptLoaded,
+    revertDraft,
+    save
   } = useMobileFilePreviewSave({
-    client, source: previewSource, canWrite: editing && draftLoaded, onSourceRefreshed: setPreviewSource, onSaved
+    client,
+    source: previewSource,
+    canWrite: editing && draftLoaded,
+    onSourceRefreshed: setPreviewSource,
+    onSaved
   })
 
-  const hasPreviewParams = previewParams !== null
-  const routeErrorMessage = route.ok ? '' : route.message
-  const loadPreview = useMemo(
-    () =>
-      recomputeOn([routePreviewSeedKey], () => async () => {
-        const revision = ++previewLoadRevisionRef.current
+  const loadPreview = useCallback(async () => {
+    const revision = ++previewLoadRevisionRef.current
+    const loadRoute = routeRef.current
     const loadSourceKey = previewSourceKey
     const loadSource = previewSourceRef.current
     const isCurrent = () =>
       revision === previewLoadRevisionRef.current && previewSourceKeyRef.current === loadSourceKey
-    if (!hasPreviewParams || !loadSource || loadSourceKey !== routePreviewSourceKey) {
-      setPreview(previewError(routeErrorMessage))
+    if (!loadRoute.ok || !loadSource || loadSourceKey !== routePreviewSourceKey) {
+      setPreview(previewError(loadRoute.ok ? '' : loadRoute.message))
       return
     }
     const preserveDirtyDraft =
@@ -223,18 +245,20 @@ function MobileFilePreviewDocument({ route }: Props) {
         )
         return
       }
-        setPreview(previewError(message ?? ''))
-      }
-    }),
-    [acceptLoaded, client, connState, draftContentRef, hasPreviewParams, previewSourceKey, routeErrorMessage, routePreviewSeedKey, routePreviewSourceKey, savedContentRef, setPreviewSource, setSaveError]
-  )
-
-  useEffect(() => {
-    void loadPreview()
-    return () => {
-      previewLoadRevisionRef.current += 1
+      setPreview(previewError(message ?? ''))
     }
-  }, [loadPreview])
+  }, [
+    acceptLoaded,
+    client,
+    connState,
+    draftContentRef,
+    previewSourceKey,
+    routePreviewSourceKey,
+    savedContentRef,
+    setSaveError
+  ])
+
+  useMobileFilePreviewLoad(routeKey, preview, loadPreview, previewLoadRevisionRef)
 
   const retry = useMobileFilePreviewRetry(previewParams?.hostId, preview, connState, loadPreview)
 
@@ -339,6 +363,7 @@ function MobileFilePreviewDocument({ route }: Props) {
       <MobileFilePreviewBody
         preview={preview}
         client={client}
+        connected={connState === 'connected'}
         worktreeId={previewSource?.source === 'worktree' ? previewSource.worktreeId : undefined}
         relativePath={displayPath}
         title={title || t('files.filePreviewScreen.fileTitle', 'File')}
