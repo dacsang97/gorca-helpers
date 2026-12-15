@@ -1,7 +1,7 @@
 {
   "description": "Locked upstream Orca baseline from which gorca-helpers was extracted.",
   "upstreamRepo": "stablyai/orca",
-  "upstreamCommit": "b0b4b139335be1bc59772489a8d8a05f66baca5d",
+  "upstreamCommit": "7f3909f9551eaac06841c2c3cc4c3099b72b821e",
   "upstreamReleaseTag": "v1.4.310",
   "forkRepo": "dacsang97/orca",
   "forkCommit": "c7efa526ef04346fbf6bd77eed84e4a8d1a0552a",
@@ -45,6 +45,7 @@
     "config/scripts/localization/catalog-validation/locale-glossary-checks.mjs",
     "config/scripts/localization/catalog-validation/localization-surfaces.mjs",
     "config/scripts/localization/catalog-validation/verify-localization-catalog.mjs",
+    "config/scripts/localization/catalog-validation/verify-localization-catalog-raw-elements.mjs",
     "config/scripts/localization/catalog-validation/verify-localization-catalog-search-keywords.mjs",
     "config/scripts/localization/source-extraction/verify-localization-extraction.mjs",
     "config/scripts/locale-catalog/locale-ko-key-overrides.json",
