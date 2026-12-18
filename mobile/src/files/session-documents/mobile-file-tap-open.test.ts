@@ -36,7 +36,6 @@ function makeChatTapHarness(
     candidates: [{ pathText: overrides.pathText ?? '/workspaces/wt-1', line: null, column: null }],
     openWorkspace,
     pushPreviewRoute,
-    openBrowser: vi.fn(),
     triggerOpenFeedback,
     fetchSessionTabs: vi.fn(async () => {}),
     getSessionTabs: () => [],
@@ -238,5 +237,57 @@ describe('openMobileFileTap', () => {
       const pushedHref = calls.pushPreviewRoute.mock.calls[0]?.[0]
       expect(pushedHref?.params.readOnly).toBeUndefined()
     }
+  })
+
+  it('opens a local workspace HTML file through files.open, not a file: browser tab the host refuses', async () => {
+    const sendRequest = vi.fn<SendRequest>(async (method) =>
+      method === 'files.open'
+        ? ok({ opened: true })
+        : ok({
+            worktree: 'wt-1',
+            relativePath: 'outputs/report.html',
+            absolutePath: '/workspaces/wt-1/outputs/report.html',
+            exists: true,
+            isDirectory: false,
+            openTarget: {
+              kind: 'worktree-file',
+              provider: 'local',
+              relativePath: 'outputs/report.html',
+              absolutePath: '/workspaces/wt-1/outputs/report.html'
+            }
+          })
+    )
+    const calls = makeChatTapHarness(sendRequest, { pathText: 'outputs/report.html' })
+    await flushMicrotasks()
+
+    expect(sendRequest).toHaveBeenCalledWith(
+      'files.open',
+      { worktree: 'id:wt-1', relativePath: 'outputs/report.html' },
+      expect.anything()
+    )
+    expect(calls.onOpenFailed).not.toHaveBeenCalled()
+  })
+
+  it('marks open-stage failures as resolved so guess-only $ files still report open errors', async () => {
+    const calls = makeChatTapHarness(
+      async (method) =>
+        method === 'files.open'
+          ? ok({ opened: false })
+          : ok({
+              worktree: 'wt-1',
+              relativePath: 'src/routes/$postId.tsx',
+              absolutePath: '/workspaces/wt-1/src/routes/$postId.tsx',
+              exists: true,
+              isDirectory: false
+            }),
+      { pathText: 'src/routes/$postId.tsx' }
+    )
+    await flushMicrotasks()
+
+    expect(calls.onOpenFailed).toHaveBeenCalledWith({
+      kind: 'failed',
+      pathText: 'src/routes/$postId.tsx',
+      resolved: true
+    })
   })
 })

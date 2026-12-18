@@ -1,9 +1,7 @@
 import type { ParsedFileLinkLocation } from '../../../../src/shared/file-links/file-link-location'
 import type { RuntimeNativeChatFileContext } from '../../../../src/shared/native-chat/file-access/native-chat-file-context'
 import type { RuntimeTerminalPathResolution } from '../../../../src/shared/terminal/runtime-terminal-file-path'
-import { filesystemPathToFileUri } from '../../../../src/shared/file-links/file-uri-path'
 import { createMobileFilePreviewHref } from '../preview/mobile-file-preview-route'
-import { classifyMobileArtifact } from '../preview/mobile-artifact-kind'
 import { fileTapOpenRun } from './mobile-file-tap-operations'
 import {
   existingFileTapResolution,
@@ -33,6 +31,8 @@ export type MobileFileTapFailure = {
   kind: 'unresolved' | 'failed'
   pathText: string
   message?: string
+  // True once a candidate resolved as an existing file and the follow-up open call failed.
+  resolved?: boolean
 }
 
 export type OpenMobileFileTapOptions<T extends FileTapSessionTab> = {
@@ -46,7 +46,6 @@ export type OpenMobileFileTapOptions<T extends FileTapSessionTab> = {
   // Every reading of the tapped text; like desktop, the longest that exists opens.
   candidates: readonly ParsedFileLinkLocation[]
   pushPreviewRoute: (href: ReturnType<typeof createMobileFilePreviewHref>) => void
-  openBrowser: (url: string) => void
   triggerOpenFeedback: () => void
   fetchSessionTabs: () => Promise<void>
   getSessionTabs: () => readonly T[]
@@ -167,7 +166,8 @@ async function openMobileFileTapAsync<T extends FileTapSessionTab>(
     reportOpenFailure(options, {
       kind: 'failed',
       pathText: found.target.pathText,
-      message: fileTapTransportErrorMessage(error, found.target.pathText)
+      message: fileTapTransportErrorMessage(error, found.target.pathText),
+      resolved: true
     })
   )
 }
@@ -229,7 +229,7 @@ async function openResolvedMobileFileTap<T extends FileTapSessionTab>(
       ? resolved.openTarget.relativePath
       : resolved.relativePath
   if (!openedPath) {
-    reportOpenFailure(options, { kind: 'failed', pathText: target.pathText })
+    reportOpenFailure(options, { kind: 'failed', pathText: target.pathText, resolved: true })
     return
   }
   options.triggerOpenFeedback()
@@ -248,14 +248,6 @@ async function openResolvedMobileFileTap<T extends FileTapSessionTab>(
     )
   if (resolvedWorktreeId !== options.worktreeId || target.line !== null || target.column !== null) {
     pushWorktreePreview()
-    return
-  }
-  if (
-    classifyMobileArtifact(openedPath) === 'html' &&
-    resolved.openTarget?.kind === 'worktree-file' &&
-    resolved.openTarget.provider === 'local'
-  ) {
-    options.openBrowser(filesystemPathToFileUri(resolved.openTarget.absolutePath))
     return
   }
   const openResponse = await fileTapOpenRun.request(
@@ -277,12 +269,13 @@ async function openResolvedMobileFileTap<T extends FileTapSessionTab>(
     reportOpenFailure(options, {
       kind: 'failed',
       pathText: target.pathText,
-      message: openResponse.ok ? undefined : openResponse.error.message
+      message: openResponse.ok ? undefined : openResponse.error.message,
+      resolved: true
     })
     return
   }
   if (!opened.value.opened) {
-    reportOpenFailure(options, { kind: 'failed', pathText: target.pathText })
+    reportOpenFailure(options, { kind: 'failed', pathText: target.pathText, resolved: true })
     return
   }
   scheduleOpenedWorktreeTabActivation(options, openedPath)

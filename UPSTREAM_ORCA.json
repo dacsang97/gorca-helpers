@@ -1,13 +1,13 @@
 {
   "description": "Locked upstream Orca baseline from which gorca-helpers was extracted.",
   "upstreamRepo": "stablyai/orca",
-  "upstreamCommit": "3fa6e163b1569066ac727e846967611f258ef9ff",
-  "upstreamReleaseTag": "v1.4.308",
+  "upstreamCommit": "90ac80e984b3dabed9ca94079229a7cf582a4f9d",
+  "upstreamReleaseTag": "v1.4.313",
   "forkRepo": "dacsang97/orca",
   "forkCommit": "c7efa526ef04346fbf6bd77eed84e4a8d1a0552a",
   "forkTag": "orcad-v1.4.302-gorca.2",
   "orcaPackageVersion": "1.4.214",
-  "extractedAt": "2026-12-13",
+  "extractedAt": "2026-12-18",
   "extractedPaths": [
     "LICENSE",
     "mobile",
@@ -45,6 +45,8 @@
     "config/scripts/localization/catalog-validation/locale-glossary-checks.mjs",
     "config/scripts/localization/catalog-validation/localization-surfaces.mjs",
     "config/scripts/localization/catalog-validation/verify-localization-catalog.mjs",
+    "config/scripts/localization/catalog-validation/verify-localization-catalog-raw-elements.mjs",
+    "config/scripts/localization/catalog-validation/verify-localization-catalog-search-keywords.mjs",
     "config/scripts/localization/source-extraction/verify-localization-extraction.mjs",
     "config/scripts/locale-catalog/locale-ko-key-overrides.json",
     "config/pnpmfile.cjs"
