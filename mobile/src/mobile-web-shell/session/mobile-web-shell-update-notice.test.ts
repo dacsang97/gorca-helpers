@@ -123,6 +123,32 @@ describe('update failure classifier', () => {
 })
 
 describe('update notice behind a shown page', () => {
+  it('looks for a new build after reconnecting to a restarted host without replacing the shown page', () => {
+    const shown = shownPage()
+    const disconnected = send(shown, {
+      type: 'gates-changed',
+      gates: { ...GATES, reachability: 'unreachable' }
+    })
+    const reconnecting = send(disconnected.session, {
+      type: 'gates-changed',
+      gates: { ...GATES, statusPending: true }
+    })
+    expect(reconnecting.effects).toEqual([])
+
+    const reconnected = send(reconnecting.session, { type: 'gates-changed', gates: GATES })
+    expect(reconnected.session.state).toBe(shown.state)
+    expect(reconnected.effects).toEqual([{ kind: 'read-manifest' }])
+    expect(send(reconnected.session, { type: 'gates-changed', gates: GATES }).effects).toEqual([])
+
+    const offered = send(reconnected.session, {
+      type: 'manifest-read',
+      flow: reconnected.session.flow,
+      manifest: manifest(NEWER)
+    })
+    expect(offered.session.state).toBe(shown.state)
+    expect(offered.effects).toEqual([{ kind: 'stage-update' }])
+  })
+
   it('shows nothing for a suspended read and a notice for a real failure', () => {
     const page = shownPage()
     expect(failed(page, new LogicalClientSuspendedError()).session.updateNotice).toBeNull()

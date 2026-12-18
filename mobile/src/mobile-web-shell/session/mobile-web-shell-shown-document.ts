@@ -49,11 +49,12 @@ export function onDocumentGates(
     return reenter(session, gates)
   }
   if (verdict.kind !== 'open') {
-    return step(session, { gates })
+    // The host may have restarted onto a new build while this page stayed mounted.
+    return step(session, { gates, resumeCheckDue: session.verdicted || session.resumeCheckDue })
   }
   const wall = cachedGenerationWall(verdict, gates, compat)
   if (wall === null) {
-    // The first open verdict, and the first after a resume, check for a newer build behind the running page.
+    // Check behind the running page on first connect, reconnect or resume.
     return session.verdicted && !session.resumeCheckDue
       ? step(session, { gates })
       : step(session, { gates, verdicted: true, resumeCheckDue: false }, [
