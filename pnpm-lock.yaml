@@ -169,6 +169,9 @@ importers:
       '@eslint-community/regexpp':
         specifier: 4.12.4
         version: 4.12.4
+      '@jridgewell/sourcemap-codec':
+        specifier: 1.6.0
+        version: 1.6.0
       esbuild:
         specifier: ^0.28.2
         version: 0.28.2
