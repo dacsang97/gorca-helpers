@@ -16,6 +16,7 @@
   },
   "devDependencies": {
     "@eslint-community/regexpp": "4.12.4",
+    "@jridgewell/sourcemap-codec": "1.6.0",
     "esbuild": "^0.28.2",
     "oxc-transform-react": "~0.152.0",
     "typescript-api": "npm:typescript@6.0.3",
