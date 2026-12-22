@@ -111,6 +111,7 @@ function mountCreateActions(options?: {
         client,
         connState: props.connState,
         creatingBrowser: false,
+        tabSwitchSeqRef: { current: 0 },
         setCreatingBrowser: () => {},
         creatingMarkdown: false,
         setCreatingMarkdown: () => {},
