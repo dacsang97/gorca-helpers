@@ -1,5 +1,9 @@
 import { suspendSurfaceTouchGestures } from '../surface-input/surface-interaction-lifecycle'
 import type { TerminalDocumentScope } from '../document-scope'
+import type {
+  TerminalDocumentDisposable,
+  TerminalDocumentTerminal
+} from '../document-terminal-shape'
 import { applyFitScale } from '../viewport/fit-scale'
 import { notify } from './host-notify'
 import { emitKeyboardAvoidanceMetrics } from '../viewport/keyboard-avoidance-metrics'
@@ -59,6 +63,38 @@ function hostFrameOf(msg: TerminalHostMessage) {
 
 function holdHostFrame(scope: TerminalDocumentScope, msg: TerminalHostMessage) {
   scope.hostFrame = hostFrameOf(msg) ?? scope.hostFrame
+}
+
+const pendingTailJumps = new WeakMap<TerminalDocumentTerminal, TerminalDocumentDisposable>()
+
+function jumpToTerminalTail(scope: TerminalDocumentScope, term: TerminalDocumentTerminal | null) {
+  if (!term) {
+    return
+  }
+  pendingTailJumps.get(term)?.dispose?.()
+  pendingTailJumps.delete(term)
+  if (!term.modes?.synchronizedOutputMode || !term.onRender) {
+    term.scrollToBottom()
+    return
+  }
+
+  // The buffer grows during DEC synchronized output, but xterm's browser viewport
+  // keeps the old scroll range until it renders. A jump now can stop at that old end.
+  const generation = scope.terminalGeneration
+  const subscription = term.onRender(() => {
+    subscription.dispose?.()
+    pendingTailJumps.delete(term)
+    // The public render event fires before xterm's viewport updates its scroll range.
+    queueMicrotask(() => {
+      if (
+        scope.terminalGeneration === generation &&
+        (term === scope.term || term === scope.committedTerm)
+      ) {
+        term.scrollToBottom()
+      }
+    })
+  })
+  pendingTailJumps.set(term, subscription)
 }
 
 export function handleMsg(scope: TerminalDocumentScope, msg: TerminalHostMessage) {
@@ -135,9 +171,9 @@ export function handleMsg(scope: TerminalDocumentScope, msg: TerminalHostMessage
   } else if (msg.type === 'scroll-to-bottom') {
     scope.pendingReplayScrollAnchorRows = 0
     suspendSurfaceTouchGestures(scope)
-    scope.committedTerm?.scrollToBottom()
+    jumpToTerminalTail(scope, scope.committedTerm)
     if (scope.term !== scope.committedTerm) {
-      scope.term?.scrollToBottom()
+      jumpToTerminalTail(scope, scope.term)
     }
   } else if (msg.type === 'clear') {
     setDocumentPredictiveInitReplaying(scope, false)
