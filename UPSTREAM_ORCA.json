@@ -1,13 +1,13 @@
 {
   "description": "Locked upstream Orca baseline from which gorca-helpers was extracted.",
   "upstreamRepo": "stablyai/orca",
-  "upstreamCommit": "09ed1ca0a893922e5f81b147e2db5f97df087ffd",
+  "upstreamCommit": "d35455b388619a14133186c959b4d944bd4e2731",
   "upstreamReleaseTag": "v1.4.321",
   "forkRepo": "dacsang97/orca",
   "forkCommit": "c7efa526ef04346fbf6bd77eed84e4a8d1a0552a",
   "forkTag": "orcad-v1.4.302-gorca.2",
   "orcaPackageVersion": "1.4.214",
-  "extractedAt": "2026-12-23",
+  "extractedAt": "2026-12-24",
   "extractedPaths": [
     "LICENSE",
     "mobile",
