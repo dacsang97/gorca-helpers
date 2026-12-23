@@ -34,6 +34,7 @@ export function useMobileSessionBrowserCreate(scope: BrowserCreateScope) {
     client,
     connState,
     creatingBrowser,
+    tabSwitchSeqRef,
     setCreatingBrowser,
     setCreateError,
     pendingBrowserFocusPageIdRef,
@@ -166,8 +167,10 @@ export function useMobileSessionBrowserCreate(scope: BrowserCreateScope) {
       ? retained.originActiveTabId
       : (activeSessionTabIdRef?.current ?? null)
 
+    const isLink = !isBlankBrowserUrl(url)
+    const switchSeq = tabSwitchSeqRef.current
     creatingBrowserLockRef.current = true
-    setCreatingBrowser(true)
+    setCreatingBrowser({ pageId: provisionalPageId, isLink })
     setCreateError('')
     let responseReceived = false
     try {
@@ -186,7 +189,7 @@ export function useMobileSessionBrowserCreate(scope: BrowserCreateScope) {
       }
 
       markPhoneOpenedBrowserPage(worktreeId, provisionalPageId)
-      if (canAutoFocusCreatedBrowserTab(activeSessionTabIdRef?.current, originActiveTabId)) {
+      if (isLink && canAutoFocusCreatedBrowserTab(activeSessionTabIdRef?.current, originActiveTabId)) {
         pendingBrowserFocusPageIdRef.current = provisionalPageId
         if (pendingBrowserFocusOriginRef) {
           pendingBrowserFocusOriginRef.current = { pageId: provisionalPageId, originActiveTabId }
@@ -233,10 +236,9 @@ export function useMobileSessionBrowserCreate(scope: BrowserCreateScope) {
           markNewBrowserTabForAddressFocus(createdPageId)
         }
         const publishedTab = findBrowserTabByPageId(sessionTabsRef?.current, createdPageId)
-        const shouldAutoFocus = canAutoFocusCreatedBrowserTab(
-          activeSessionTabIdRef?.current,
-          originActiveTabId
-        )
+        const shouldAutoFocus =
+          tabSwitchSeqRef.current === switchSeq &&
+          canAutoFocusCreatedBrowserTab(activeSessionTabIdRef?.current, originActiveTabId)
         if (publishedTab) {
           pendingBrowserFocusPageIdRef.current = null
           if (pendingBrowserFocusOriginRef) {
@@ -302,7 +304,7 @@ export function useMobileSessionBrowserCreate(scope: BrowserCreateScope) {
     } finally {
       creatingBrowserLockRef.current = false
       if (mountedRef.current) {
-        setCreatingBrowser(false)
+        setCreatingBrowser(null)
       }
     }
   }

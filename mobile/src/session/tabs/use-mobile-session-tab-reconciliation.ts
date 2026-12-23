@@ -1,4 +1,4 @@
-import { useEffect, useRef, useCallback, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useCallback, useMemo, useState } from 'react'
 import { startRuntimeCapabilityProbe } from '../../transport/connection/runtime-capability-probe'
 import { readRuntimeStatusProbe } from '../../transport/connection/runtime-status-probe'
 import { supportsMobileQuickCommands } from '../../terminal/quick-commands/quick-commands'
@@ -42,6 +42,7 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
     terminalDiagnosticsRef,
     pendingBrowserFocusPageIdRef,
     pendingBrowserFocusOriginRef,
+    openingLinkPageId,
     switchSessionTabRef,
     setBrowserScreencastSupported,
     setBrowserHostSupport,
@@ -113,10 +114,15 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
     },
     [rememberLastSessionTabs]
   )
+  const openingPageRef = useRef(openingLinkPageId)
+  useLayoutEffect(() => {
+    openingPageRef.current = openingLinkPageId
+  }, [openingLinkPageId])
   const hasSessionTabsRecoveryNeed = useCallback(
     () =>
       closedTabTombstonesRef.current.size > 0 ||
-      pendingBrowserFocusPageIdRef.current !== null ||
+      (pendingBrowserFocusPageIdRef.current !== null &&
+        pendingBrowserFocusPageIdRef.current !== openingPageRef.current) ||
       hasConnectedTerminalAbsentFromSessionTabs(terminalsRef.current, sessionTabsRef.current) ||
       hasSenderSyncNeed() ||
       // Exhausted/absent chat handles need a fresh tab snapshot to discover the graph reload’s replacement.
