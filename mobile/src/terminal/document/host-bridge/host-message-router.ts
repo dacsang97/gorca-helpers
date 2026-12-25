@@ -1,9 +1,5 @@
 import { suspendSurfaceTouchGestures } from '../surface-input/surface-interaction-lifecycle'
 import type { TerminalDocumentScope } from '../document-scope'
-import type {
-  TerminalDocumentDisposable,
-  TerminalDocumentTerminal
-} from '../document-terminal-shape'
 import { applyFitScale } from '../viewport/fit-scale'
 import { notify } from './host-notify'
 import { emitKeyboardAvoidanceMetrics } from '../viewport/keyboard-avoidance-metrics'
@@ -22,14 +18,12 @@ import {
   setDocumentPredictiveInitReplaying
 } from '../engine/predictive-echo'
 import { init, resize, write } from '../engine/terminal-init'
-import { repaintTerminalSurface } from '../engine/webgl-recovery'
 import { applyTerminalFontStyle, applyTextScale } from '../viewport/text-scaling'
 import { afterQueuedWrites, resetWriteQueue } from '../engine/write-queue'
 
 export type TerminalHostMessage = {
   active?: boolean
   id?: number
-  generation?: number
   type?: string
   cols?: number
   rows?: number
@@ -65,38 +59,6 @@ function holdHostFrame(scope: TerminalDocumentScope, msg: TerminalHostMessage) {
   scope.hostFrame = hostFrameOf(msg) ?? scope.hostFrame
 }
 
-const pendingTailJumps = new WeakMap<TerminalDocumentTerminal, TerminalDocumentDisposable>()
-
-function jumpToTerminalTail(scope: TerminalDocumentScope, term: TerminalDocumentTerminal | null) {
-  if (!term) {
-    return
-  }
-  pendingTailJumps.get(term)?.dispose?.()
-  pendingTailJumps.delete(term)
-  if (!term.modes?.synchronizedOutputMode || !term.onRender) {
-    term.scrollToBottom()
-    return
-  }
-
-  // The buffer grows during DEC synchronized output, but xterm's browser viewport
-  // keeps the old scroll range until it renders. A jump now can stop at that old end.
-  const generation = scope.terminalGeneration
-  const subscription = term.onRender(() => {
-    subscription.dispose?.()
-    pendingTailJumps.delete(term)
-    // The public render event fires before xterm's viewport updates its scroll range.
-    queueMicrotask(() => {
-      if (
-        scope.terminalGeneration === generation &&
-        (term === scope.term || term === scope.committedTerm)
-      ) {
-        term.scrollToBottom()
-      }
-    })
-  })
-  pendingTailJumps.set(term, subscription)
-}
-
 export function handleMsg(scope: TerminalDocumentScope, msg: TerminalHostMessage) {
   if (typeof msg.id === 'number') {
     // oxlint-disable-next-line unicorn/prefer-includes -- the document's text is pinned token for token; rewriting this changes the native program
@@ -110,8 +72,6 @@ export function handleMsg(scope: TerminalDocumentScope, msg: TerminalHostMessage
   }
   if (msg.type === 'ping') {
     notify(scope, { type: 'pong', pingId: msg.id })
-  } else if (msg.type === 'repaint') {
-    repaintTerminalSurface(scope)
   } else if (msg.type === 'init') {
     holdHostFrame(scope, msg)
     applyTerminalHostSettings(scope, msg.scrollbackRows, msg.wordSeparator)
@@ -126,8 +86,7 @@ export function handleMsg(scope: TerminalDocumentScope, msg: TerminalHostMessage
       msg.oscLinks,
       msg.kittyKeyboardFlags,
       msg.fontStyle,
-      msg.fontFaceCss,
-      msg.generation
+      msg.fontFaceCss
     )
   } else if (msg.type === 'set-font-scale') {
     resetDocumentPredictiveEcho(scope)
@@ -159,21 +118,16 @@ export function handleMsg(scope: TerminalDocumentScope, msg: TerminalHostMessage
       afterQueuedWrites(scope, msg.onParsed)
     } else if (typeof msg.ackId === 'number') {
       const ackId = msg.ackId
-      const writeGen = typeof msg.generation === 'number' ? msg.generation : undefined
       afterQueuedWrites(scope, function () {
-        notify(scope, {
-          type: 'write-parsed',
-          ackId,
-          ...(writeGen !== undefined ? { generation: writeGen } : {})
-        })
+        notify(scope, { type: 'write-parsed', ackId })
       })
     }
   } else if (msg.type === 'scroll-to-bottom') {
     scope.pendingReplayScrollAnchorRows = 0
     suspendSurfaceTouchGestures(scope)
-    jumpToTerminalTail(scope, scope.committedTerm)
+    scope.committedTerm?.scrollToBottom()
     if (scope.term !== scope.committedTerm) {
-      jumpToTerminalTail(scope, scope.term)
+      scope.term?.scrollToBottom()
     }
   } else if (msg.type === 'clear') {
     setDocumentPredictiveInitReplaying(scope, false)

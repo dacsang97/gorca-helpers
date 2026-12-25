@@ -1,17 +1,14 @@
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import {
   clearMobileBrowserViewModeState,
   getInitialMobileBrowserViewMode
 } from '../browser/pane-view/mobile-browser-view-mode-state'
-import type { PendingBrowserFocusOrigin } from '../browser/tab-navigation/pending-browser-tab-create'
 import { mountFixture } from '../test-support/rpc-recording/react-mounting/recorder-fixture-shape'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { markRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
 import type { RpcResponse } from '../transport/rpc/rpc-wire-types'
-import { runAcceptedMobileSessionTabsEffects } from './tabs/mobile-session-tabs-accepted-effects'
-import type { MobileSessionTab } from './tabs/mobile-session-tabs'
 import { useMobileSessionContentCreateActions } from './use-mobile-session-content-create-actions'
 
 const WORKTREE_ID = 'wt-1'
@@ -35,35 +32,14 @@ function readSentPageId(params: unknown): string {
   return page
 }
 
-function makeBrowserTab(id: string, browserPageId: string): MobileSessionTab {
-  return {
-    id,
-    type: 'browser',
-    title: 'Example',
-    isActive: false,
-    browserWorkspaceId: `ws-${id}`,
-    browserPageId,
-    url: 'https://example.com/',
-    loading: false,
-    loadError: null,
-    canGoBack: false,
-    canGoForward: false
-  }
-}
-
-function mountCreateActions(options?: {
-  initialActiveTabId?: string | null
-  browserScreencastSupported?: boolean | null
-  binaryScreencastGranted?: boolean
-  onFetchSessionTabs?: (sessionTabsRef: { current: MobileSessionTab[] }) => void
-}) {
-  const sentRequests: unknown[] = []
+function mountCreateActions() {
+  let sentParams: unknown
   let resolveCreate!: (response: RpcResponse) => void
   let rejectCreate!: (error: unknown) => void
   const client = mountFixture<RpcClient>({
     sendRequest: (method, params) => {
       if (method === 'browser.tabCreate') {
-        sentRequests.push(params)
+        sentParams = params
         return new Promise<RpcResponse>((resolve, reject) => {
           resolveCreate = resolve
           rejectCreate = reject
@@ -78,57 +54,23 @@ function mountCreateActions(options?: {
 
   let actions!: ReturnType<typeof useMobileSessionContentCreateActions>
   const pendingBrowserFocusPageIdRef: { current: string | null } = { current: null }
-  const pendingBrowserFocusOriginRef: { current: PendingBrowserFocusOrigin | null } = {
-    current: null
-  }
-  const sessionTabsRef: { current: MobileSessionTab[] } = { current: [] }
-  const activeSessionTabIdRef: { current: string | null } = {
-    current: options?.initialActiveTabId ?? 'term-tab-1'
-  }
-  const switchedTabs: MobileSessionTab[] = []
-  const toasts: string[] = []
-  const switchSessionTabRef = {
-    current: (tab: MobileSessionTab) => {
-      switchedTabs.push(tab)
-      activeSessionTabIdRef.current = tab.id
-    }
-  }
-  const browserScreencastSupportedRef = {
-    current:
-      options?.browserScreencastSupported !== undefined ? options.browserScreencastSupported : true
-  }
-  const binaryScreencastGrantedRef = {
-    current: options?.binaryScreencastGranted !== undefined ? options.binaryScreencastGranted : true
-  }
-  const fetchSessionTabs = vi.fn(async () => {
-    options?.onFetchSessionTabs?.(sessionTabsRef)
-  })
 
-  function Harness(props: { connState: 'connected' | 'reconnecting' }) {
+  function Harness() {
     actions = useMobileSessionContentCreateActions(
       mountFixture<Parameters<typeof useMobileSessionContentCreateActions>[0]>({
         worktreeId: WORKTREE_ID,
         client,
-        connState: props.connState,
-        creatingBrowser: false,
         tabSwitchSeqRef: { current: 0 },
         setCreatingBrowser: () => {},
         creatingMarkdown: false,
         setCreatingMarkdown: () => {},
         setCreateError: () => {},
         pendingBrowserFocusPageIdRef,
-        pendingBrowserFocusOriginRef,
-        activeSessionTabIdRef,
-        sessionTabsRef,
-        switchSessionTabRef,
         handleCreateBrowserRef: { current: null },
-        browserScreencastSupportedRef,
-        binaryScreencastGrantedRef,
+        browserScreencastSupportedRef: { current: true },
         scheduleDelayedAction: () => {},
-        showToast: (msg) => {
-          toasts.push(typeof msg === 'string' ? msg : '')
-        },
-        fetchSessionTabs,
+        showToast: () => {},
+        fetchSessionTabs: () => Promise.resolve(),
         fetchPendingBrowserSessionTabs: () => Promise.resolve()
       })
     )
@@ -136,27 +78,15 @@ function mountCreateActions(options?: {
   }
 
   act(() => {
-    renderer = create(createElement(Harness, { connState: 'connected' }))
+    renderer = create(createElement(Harness))
   })
 
   return {
     getActions: () => actions,
-    getSentRequests: () => sentRequests,
-    getSentPageId: () => readSentPageId(sentRequests.at(-1)),
+    getSentPageId: () => readSentPageId(sentParams),
     replyCreate: (response: RpcResponse) => resolveCreate(response),
     rejectCreate: (error: unknown) => rejectCreate(error),
-    setConnState: (connState: 'connected' | 'reconnecting') => {
-      act(() => {
-        renderer?.update(createElement(Harness, { connState }))
-      })
-    },
-    pendingBrowserFocusPageIdRef,
-    pendingBrowserFocusOriginRef,
-    activeSessionTabIdRef,
-    sessionTabsRef,
-    switchedTabs,
-    toasts,
-    fetchSessionTabs
+    pendingBrowserFocusPageIdRef
   }
 }
 
@@ -283,185 +213,5 @@ describe('useMobileSessionContentCreateActions mobile origin mark', () => {
     expect(getInitialMobileBrowserViewMode(WORKTREE_ID, timeoutPageId, 'https://example.com')).toBe(
       'mobile'
     )
-  })
-
-  it('requires both native screencastBinary grant and host browserScreencastSupported before creating', async () => {
-    const missingGrant = mountCreateActions({
-      binaryScreencastGranted: false,
-      browserScreencastSupported: true
-    })
-    await act(async () => {
-      expect(await missingGrant.getActions().handleCreateBrowser('https://example.com')).toBe(false)
-    })
-    expect(missingGrant.getSentRequests()).toHaveLength(0)
-    expect(missingGrant.toasts).toEqual(['Update the Orca app to stream browser tabs here.'])
-    act(() => renderer?.unmount())
-    renderer = null
-
-    const missingHost = mountCreateActions({
-      binaryScreencastGranted: true,
-      browserScreencastSupported: false
-    })
-    await act(async () => {
-      expect(await missingHost.getActions().handleCreateBrowser('https://example.com')).toBe(false)
-    })
-    expect(missingHost.getSentRequests()).toHaveLength(0)
-    expect(missingHost.toasts).toEqual(["This host can't stream browser tabs"])
-  })
-
-  it('adopts an already-committed browser tab on retry after lost reply without a second tabCreate RPC and respects focus-steal guard', async () => {
-    let committedPageId: string | null = null
-    const harness = mountCreateActions({
-      initialActiveTabId: 'term-tab-1',
-      onFetchSessionTabs: (tabsRef) => {
-        if (committedPageId) {
-          tabsRef.current = [makeBrowserTab('browser-tab-1', committedPageId)]
-        }
-      }
-    })
-
-    // 1. Send browser.tabCreate -> host commits -> reply lost on socket drop.
-    let firstAttempt!: Promise<boolean>
-    act(() => {
-      firstAttempt = harness.getActions().handleCreateBrowser('https://example.com')
-    })
-    const provisionalPageId = harness.getSentPageId()
-    committedPageId = provisionalPageId
-
-    await act(async () => {
-      harness.rejectCreate(markRpcDeliveryUnknown(new Error('Connection closed after send')))
-      expect(await firstAttempt).toBe(false)
-    })
-    expect(harness.getSentRequests()).toHaveLength(1)
-
-    // User manually switches to another tab before retrying -> retry must adopt tab WITHOUT stealing focus!
-    harness.activeSessionTabIdRef.current = 'term-tab-2'
-
-    let retryAttempt!: Promise<boolean>
-    await act(async () => {
-      retryAttempt = harness.getActions().handleCreateBrowser('https://example.com')
-      expect(await retryAttempt).toBe(true)
-    })
-
-    // Zero additional browser.tabCreate RPCs; still on user's chosen tab!
-    expect(harness.getSentRequests()).toHaveLength(1)
-    expect(harness.switchedTabs).toHaveLength(0)
-    expect(harness.activeSessionTabIdRef.current).toBe('term-tab-2')
-  })
-
-  it('reuses the exact same provisionalPageId when retrying after lost reply if tab was not yet committed in inventory', async () => {
-    const harness = mountCreateActions({ initialActiveTabId: 'term-tab-1' })
-
-    let firstAttempt!: Promise<boolean>
-    act(() => {
-      firstAttempt = harness.getActions().handleCreateBrowser('https://example.com')
-    })
-    const firstPageId = harness.getSentPageId()
-
-    await act(async () => {
-      harness.rejectCreate(markRpcDeliveryUnknown(new Error('Request timed out')))
-      expect(await firstAttempt).toBe(false)
-    })
-
-    // Retry when inventory still has no tab -> sends browser.tabCreate with exact same provisionalPageId.
-    let secondAttempt!: Promise<boolean>
-    await act(async () => {
-      secondAttempt = harness.getActions().handleCreateBrowser('https://example.com')
-      await Promise.resolve()
-    })
-    expect(harness.getSentRequests()).toHaveLength(2)
-    expect(harness.getSentPageId()).toBe(firstPageId)
-
-    const landedTab = makeBrowserTab('browser-tab-1', firstPageId)
-    harness.sessionTabsRef.current = [landedTab]
-    await act(async () => {
-      harness.replyCreate({
-        id: '2',
-        ok: true,
-        result: { browserPageId: firstPageId }
-      })
-      expect(await secondAttempt).toBe(true)
-    })
-    expect(harness.switchedTabs).toEqual([landedTab])
-  })
-
-  it('focuses immediately when inventory snapshot arrives before browser.tabCreate unary reply and reconciles cleanly when reply lands', async () => {
-    const harness = mountCreateActions({ initialActiveTabId: 'term-tab-1' })
-
-    let createPromise!: Promise<boolean>
-    act(() => {
-      createPromise = harness.getActions().handleCreateBrowser('https://example.com')
-    })
-    const provisionalPageId = harness.getSentPageId()
-    expect(harness.pendingBrowserFocusPageIdRef.current).toBe(provisionalPageId)
-
-    // Early session.tabs stream snapshot arrives BEFORE unary browser.tabCreate reply!
-    const earlyTab = makeBrowserTab('browser-tab-early', provisionalPageId)
-    harness.sessionTabsRef.current = [earlyTab]
-    runAcceptedMobileSessionTabsEffects({
-      effectiveTabs: harness.sessionTabsRef.current,
-      source: 'stream',
-      getPendingBrowserPageId: () => harness.pendingBrowserFocusPageIdRef.current,
-      clearPendingBrowserPageId: (pageId) => {
-        if (harness.pendingBrowserFocusPageIdRef.current === pageId) {
-          harness.pendingBrowserFocusPageIdRef.current = null
-        }
-      },
-      activateBrowserTab: (tab) => {
-        harness.switchedTabs.push(tab)
-        harness.activeSessionTabIdRef.current = tab.id
-      },
-      markActiveMarkdownStale: () => {}
-    })
-
-    expect(harness.switchedTabs).toEqual([earlyTab])
-    expect(harness.pendingBrowserFocusPageIdRef.current).toBeNull()
-
-    // Now the unary browser.tabCreate reply lands -> reconciles cleanly with no duplicate switch.
-    await act(async () => {
-      harness.replyCreate({
-        id: '1',
-        ok: true,
-        result: { browserPageId: provisionalPageId }
-      })
-      expect(await createPromise).toBe(true)
-    })
-    expect(harness.switchedTabs).toEqual([earlyTab])
-  })
-
-  it('reconciles retained delivery-unknown create intent automatically on reconnect without sending a second tabCreate RPC', async () => {
-    let committedPageId: string | null = null
-    const harness = mountCreateActions({
-      initialActiveTabId: 'term-tab-1',
-      onFetchSessionTabs: (tabsRef) => {
-        if (committedPageId) {
-          tabsRef.current = [makeBrowserTab('browser-tab-reconnected', committedPageId)]
-        }
-      }
-    })
-
-    let firstAttempt!: Promise<boolean>
-    act(() => {
-      firstAttempt = harness.getActions().handleCreateBrowser('https://example.com')
-    })
-    committedPageId = harness.getSentPageId()
-
-    await act(async () => {
-      harness.rejectCreate(markRpcDeliveryUnknown(new Error('Socket disconnected')))
-      expect(await firstAttempt).toBe(false)
-    })
-    harness.setConnState('reconnecting')
-
-    // Reconnect occurs while user stayed on term-tab-1 -> reconciles via fetchSessionTabs, adopts and focuses tab, 0 extra tabCreate RPCs.
-    await act(async () => {
-      harness.setConnState('connected')
-      await Promise.resolve()
-      await Promise.resolve()
-    })
-
-    expect(harness.getSentRequests()).toHaveLength(1)
-    expect(harness.switchedTabs).toHaveLength(1)
-    const switchedTab = harness.switchedTabs[0]
-    expect(switchedTab?.type === 'browser' ? switchedTab.browserPageId : null).toBe(committedPageId)
   })
 })

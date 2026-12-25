@@ -8,8 +8,7 @@ import { useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
-import { isHostLocalBrowserUrl, phoneOpenableBrowserUrl } from '../../browser/link-open/phone-openable-browser-url'
-import { translate, type Translate } from '../../i18n/mobile-i18n'
+import type { Translate } from '../../i18n/mobile-i18n'
 import type { SupportedUiLocale } from '../../../../src/shared/i18n/ui-locale'
 import { stylesSheet } from '../../session/mobile-session-styles'
 import type { MarkdownDocState } from './session-document-state'
@@ -44,6 +43,25 @@ import type { ExecutionHostId } from '../../../../src/shared/execution-host/exec
 
 type ReadyMarkdownDoc = Extract<MarkdownDocState, { status: 'ready' }>
 
+export type MobileSessionMarkdownPaneController = Pick<
+  MobileSessionController,
+  | 'client'
+  | 'hostId'
+  | 'worktreeId'
+  | 'orphanedMarkdownTabIds'
+  | 'persistedOrphanedDrafts'
+  | 'sessionTabs'
+  | 'markdownDocs'
+  | 'readMarkdownTab'
+  | 'updateMarkdownLocalContent'
+  | 'saveMarkdownTab'
+  | 'copyMarkdownText'
+  | 'discardMarkdownLocalContent'
+  | 'forgetIndexedMarkdownDraft'
+  | 'discardOrphanedMarkdownDraft'
+  | 'showToast'
+>
+
 export function MobileSessionMarkdownPane({
   controller,
   tab,
@@ -51,7 +69,7 @@ export function MobileSessionMarkdownPane({
   onOpenLink,
   keyboardLift
 }: {
-  controller: MobileSessionController
+  controller: MobileSessionMarkdownPaneController
   tab: Extract<MobileSessionTab, { type: 'markdown' }>
   executionHost?: ExecutionHostId
   onOpenLink?: (url: string) => void
@@ -176,31 +194,11 @@ export function MarkdownReader({
   const insets = useSafeAreaInsets()
   const workspaceRouter = useWorkspaceRouteHandoff()
   const handleOpenLink = (url: string): void => {
-    if (/^mailto:/i.test(url.trim())) {
+    if (/^mailto:/i.test(url.trim()) || !onOpenLink) {
       void openExternalLink(url)
       return
     }
-    if (onOpenLink && isHostLocalBrowserUrl(url)) {
-      onOpenLink(url)
-      return
-    }
-    if (isHostLocalBrowserUrl(url)) {
-      onOpenFileFailed(
-        translate(
-          'session.linkActionSheet.localhostUnavailable',
-          "This localhost link runs on your computer and can't open while host browser streaming is unavailable."
-        )
-      )
-      return
-    }
-    if (onOpenLink) {
-      onOpenLink(url)
-      return
-    }
-    const externalUrl = phoneOpenableBrowserUrl(url)
-    if (externalUrl) {
-      void openExternalLink(externalUrl)
-    }
+    onOpenLink(url)
   }
   const openFile = useMobileSessionMarkdownFileLinkOpener({
     client,
