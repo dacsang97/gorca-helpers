@@ -10,18 +10,38 @@ import { loadHosts } from '../host-catalog/host-store'
 import { loadTerminalAccessoryLayout } from '../terminal/key-input/terminal-accessory-layout'
 import {
   recoverActiveTerminalAfterForeground,
-  retryPendingTerminalForegroundRecovery,
-  shouldRecoverTerminalOnAppStateChange,
-  TERMINAL_SUBSCRIBE_REPLAY_END_CAPABILITY
+  shouldRecoverTerminalOnAppStateChange
 } from '../terminal/webview/terminal-foreground-recovery'
-import { readRuntimeStatusProbe } from '../transport/connection/runtime-status-probe'
 import {
   loadCustomKeys,
   subscribeStoredCustomKeys
 } from '../terminal/key-input/terminal-custom-keys'
 import type { MobileSessionTabReconciliationModel } from './tabs/use-mobile-session-tab-reconciliation'
 
-export function useMobileSessionLifecycle(scope: MobileSessionTabReconciliationModel) {
+type MobileSessionLifecycleScope = Pick<
+  MobileSessionTabReconciliationModel,
+  | 'hostId'
+  | 'connState'
+  | 'customKeys'
+  | 'setCustomKeys'
+  | 'setVisibleBuiltInIds'
+  | 'setDirectionPadEnabled'
+  | 'setSmartRailEnabled'
+  | 'setToolbarItemIds'
+  | 'setHostEndpoint'
+  | 'setHostName'
+  | 'connStateRef'
+  | 'terminalRefs'
+  | 'initializedHandlesRef'
+  | 'terminalResume'
+  | 'activeHandleRef'
+  | 'visibleTerminalHandlesRef'
+  | 'scheduleDelayedAction'
+  | 'unsubscribeTerminal'
+  | 'subscribeToTerminal'
+>
+
+export function useMobileSessionLifecycle(scope: MobileSessionLifecycleScope) {
   const shellStorage = useShellStorage()
   const padAvailable = useDirectionPadAvailable()
   const [customKeysLoaded, setCustomKeysLoaded] = useState(false)
@@ -38,15 +58,9 @@ export function useMobileSessionLifecycle(scope: MobileSessionTabReconciliationM
     setHostEndpoint,
     setHostName,
     connStateRef,
-    clientRef,
     terminalRefs,
-    terminalUnsubsRef,
     initializedHandlesRef,
     terminalResume,
-    terminalRecoveryCoordinator,
-    routeScopeRef,
-    hostTerminalReplayEndSupportedRef,
-    terminalDiagnosticsRef,
     activeHandleRef,
     visibleTerminalHandlesRef,
     scheduleDelayedAction,
@@ -166,15 +180,6 @@ export function useMobileSessionLifecycle(scope: MobileSessionTabReconciliationM
   }, [refreshAccessoryLayout, refreshCustomKeys])
 
   const pendingForegroundRecoveryRef = useRef(false)
-  const readReplayEndSupport = useCallback(() => {
-    const probed = clientRef.current
-      ? readRuntimeStatusProbe(clientRef.current)?.capabilities?.includes(
-          TERMINAL_SUBSCRIBE_REPLAY_END_CAPABILITY
-        )
-      : undefined
-    return probed ?? hostTerminalReplayEndSupportedRef.current
-  }, [clientRef, hostTerminalReplayEndSupportedRef])
-
   useEffect(() => {
     let previousAppState: AppStateStatus | null = currentAppStateStatus()
     const sub = AppState.addEventListener('change', (nextAppState: AppStateStatus) => {
@@ -195,91 +200,41 @@ export function useMobileSessionLifecycle(scope: MobileSessionTabReconciliationM
         activeHandleRef,
         visibleTerminalHandlesRef,
         terminalRefs,
-        terminalUnsubsRef,
         initializedHandlesRef,
         terminalResume,
         connStateRef,
         unsubscribeTerminal,
         subscribeToTerminal,
-        schedule: scheduleDelayedAction,
-        routeScope: routeScopeRef.current,
-        hostReplayEndSupported: readReplayEndSupport(),
-        coordinator: terminalRecoveryCoordinator,
-        diagnostics: terminalDiagnosticsRef.current
+        schedule: scheduleDelayedAction
       })
-      pendingForegroundRecoveryRef.current =
-        outcome === 'deferred' ||
-        terminalRecoveryCoordinator.hasPendingIntents(routeScopeRef.current)
+      pendingForegroundRecoveryRef.current = outcome === 'deferred'
     })
     return () => {
       sub.remove()
     }
-  }, [
-    readReplayEndSupport,
-    scheduleDelayedAction,
-    subscribeToTerminal,
-    terminalRecoveryCoordinator,
-    terminalResume,
-    unsubscribeTerminal
-  ])
+  }, [scheduleDelayedAction, subscribeToTerminal, terminalResume, unsubscribeTerminal])
 
-  // Deterministically retry pending per-handle recovery intents on reconnect (including drops between schedule and subscribe).
+  // Repeat resume recovery after reconnect or an iOS-blanked WebView can remain stale.
   useEffect(() => {
-    const routeScope = routeScopeRef.current
-    const hasPending =
-      pendingForegroundRecoveryRef.current ||
-      terminalRecoveryCoordinator.hasPendingIntents(routeScope)
-    if (connState !== 'connected' || !hasPending) {
+    if (connState !== 'connected' || !pendingForegroundRecoveryRef.current) {
       return
     }
-    if (AppState.currentState && AppState.currentState !== 'active') {
+    pendingForegroundRecoveryRef.current = false
+    if (AppState.currentState !== 'active') {
       return
     }
-    const retried = retryPendingTerminalForegroundRecovery({
+    recoverActiveTerminalAfterForeground({
       activeHandleRef,
       visibleTerminalHandlesRef,
       terminalRefs,
-      terminalUnsubsRef,
       initializedHandlesRef,
       terminalResume,
       connStateRef,
       unsubscribeTerminal,
       subscribeToTerminal,
-      schedule: scheduleDelayedAction,
-      routeScope,
-      hostReplayEndSupported: readReplayEndSupport(),
-      coordinator: terminalRecoveryCoordinator,
-      diagnostics: terminalDiagnosticsRef.current
+      schedule: scheduleDelayedAction
     })
-    if (!retried && pendingForegroundRecoveryRef.current) {
-      pendingForegroundRecoveryRef.current = false
-      recoverActiveTerminalAfterForeground({
-        activeHandleRef,
-        visibleTerminalHandlesRef,
-        terminalRefs,
-        terminalUnsubsRef,
-        initializedHandlesRef,
-        terminalResume,
-        connStateRef,
-        unsubscribeTerminal,
-        subscribeToTerminal,
-        schedule: scheduleDelayedAction,
-        routeScope,
-        hostReplayEndSupported: readReplayEndSupport(),
-        coordinator: terminalRecoveryCoordinator,
-        diagnostics: terminalDiagnosticsRef.current
-      })
-    }
-    pendingForegroundRecoveryRef.current = terminalRecoveryCoordinator.hasPendingIntents(routeScope)
-  }, [
-    connState,
-    readReplayEndSupport,
-    scheduleDelayedAction,
-    subscribeToTerminal,
-    terminalRecoveryCoordinator,
-    terminalResume,
-    unsubscribeTerminal
-  ])
+  }, [connState, scheduleDelayedAction, subscribeToTerminal, terminalResume, unsubscribeTerminal])
   return {
     accessoryPreferencesReady: customKeysLoaded && accessoryLayoutLoaded,
     pendingForegroundRecoveryRef

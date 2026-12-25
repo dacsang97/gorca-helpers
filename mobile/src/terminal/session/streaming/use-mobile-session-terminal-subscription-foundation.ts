@@ -4,11 +4,35 @@ import { useSessionRouteRequest } from '../../../session/use-session-route-reque
 import type { MobileSessionNativeChatDictationModel } from '../../../session/use-mobile-session-native-chat-dictation'
 import type { MobileDisplayMode } from '../mobile-terminal-model'
 import * as streamSub from './mobile-terminal-stream-subscribe'
-import { TerminalForegroundRecoveryCoordinator } from '../../webview/terminal-foreground-recovery'
 import { TerminalResumeState } from './terminal-stream-resume'
 
+type MobileSessionTerminalSubscriptionFoundationScope = Pick<
+  MobileSessionNativeChatDictationModel,
+  | 'hostId'
+  | 'worktreeId'
+  | 'setCoveredStreamRevision'
+  | 'setTerminalKeyboardMetrics'
+  | 'terminalCwdRef'
+  | 'terminalRefs'
+  | 'terminalUnsubsRef'
+  | 'subscribingHandlesRef'
+  | 'explicitOpenHandlesRef'
+  | 'leaseOnlyHandlesRef'
+  | 'initializedHandlesRef'
+  | 'terminalDiagnosticsRef'
+  | 'viewportResubscribeBudgetRef'
+  | 'webReadyHandlesRef'
+  | 'activeHandleRef'
+  | 'subscribeSeqRef'
+  | 'layoutSeqRef'
+  | 'nativeChatInputLeaseReadyRef'
+  | 'clearNativeChatInputLease'
+  | 'visibleTerminalHandlesRef'
+  | 'pendingSelectionRef'
+>
+
 export function useMobileSessionTerminalSubscriptionFoundation(
-  scope: MobileSessionNativeChatDictationModel
+  scope: MobileSessionTerminalSubscriptionFoundationScope
 ) {
   const {
     hostId,
@@ -32,7 +56,6 @@ export function useMobileSessionTerminalSubscriptionFoundation(
     clearNativeChatInputLease
   } = scope
   const [terminalResume] = useState(() => new TerminalResumeState())
-  const [terminalRecoveryCoordinator] = useState(() => new TerminalForegroundRecoveryCoordinator())
   const terminalModesRef = useRef<Map<string, MobileDisplayMode>>(new Map())
   const openIntentRequest = useSessionRouteRequest(BRIDGE_OPEN_INTENT_ROUTE_PARAM)
   const awaitingInitialRouteOpenRef = useRef<boolean | string>(false)
@@ -43,7 +66,6 @@ export function useMobileSessionTerminalSubscriptionFoundation(
     if (routeScopeRef.current !== next) {
       routeScopeRef.current = next
       awaitingInitialRouteOpenRef.current = false
-      terminalRecoveryCoordinator.syncRouteScope(next, terminalResume)
     }
     if (openIntentRequest && openIntentRequest !== consumedOpenIntentRef.current) {
       consumedOpenIntentRef.current = openIntentRequest
@@ -97,10 +119,9 @@ export function useMobileSessionTerminalSubscriptionFoundation(
         unsubscribeTerminalRef.current(handle, { preserveExplicitOpen })
       }
       webReadyHandlesRef.current.delete(handle)
-      terminalRecoveryCoordinator.cancelHandle(handle, terminalResume)
       terminalResume.forget(handle)
     },
-    [terminalRecoveryCoordinator, terminalResume]
+    [terminalResume]
   )
 
   const clearTerminalCache = useCallback(() => {
@@ -112,7 +133,6 @@ export function useMobileSessionTerminalSubscriptionFoundation(
     leaseOnlyHandlesRef.current.clear()
     initializedHandlesRef.current.clear()
     terminalModesRef.current.clear()
-    terminalRecoveryCoordinator.clear(terminalResume)
     terminalResume.forget()
     terminalDiagnosticsRef.current.clearTerminalCache()
     viewportResubscribeBudgetRef.current.clear()
@@ -127,8 +147,6 @@ export function useMobileSessionTerminalSubscriptionFoundation(
   }, [clearNativeChatInputLease, terminalResume])
   return {
     terminalResume,
-    terminalRecoveryCoordinator,
-    routeScopeRef,
     terminalModesRef,
     openIntentRequest,
     awaitingInitialRouteOpenRef,

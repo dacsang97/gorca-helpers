@@ -84,11 +84,11 @@ export function attachWebglAddon(scope: TerminalDocumentScope, allowRecovery: bo
   }
 }
 
-export function repaintTerminalSurface(scope: TerminalDocumentScope) {
-  if (!scope.term) {
+function onDocumentVisibilityChange(scope: TerminalDocumentScope) {
+  if (document.visibilityState !== 'visible') {
     return
   }
-  // iOS can retain the model but lose GPU pixels/theme; rebuild the atlas and repaint on visibility or foreground request.
+  // iOS can retain the model but lose GPU pixels/theme; rebuild the atlas and repaint on visibility.
   applyTerminalTheme(scope, scope.terminalThemeInput, true)
   try {
     if (scope.webglAddon && scope.webglAddon.clearTextureAtlas) {
@@ -96,13 +96,6 @@ export function repaintTerminalSurface(scope: TerminalDocumentScope) {
     }
   } catch {}
   refreshTerminalSurface(scope)
-}
-
-function onDocumentVisibilityChange(scope: TerminalDocumentScope) {
-  if (document.visibilityState !== 'visible') {
-    return
-  }
-  repaintTerminalSurface(scope)
 }
 
 export function startWebglRecovery(scope: TerminalDocumentScope) {

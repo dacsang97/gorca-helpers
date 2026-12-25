@@ -6,10 +6,7 @@ import type { MobileSessionTabSwitchingModel } from '../../session/tabs/use-mobi
 import { noteExplicitTerminalOpen } from './streaming/mobile-terminal-stream-subscribe'
 import { useReconcileVisibleTerminalSubscriptions } from './streaming/use-reconcile-visible-terminal-subscriptions'
 import { useMobileSessionTerminalInputSenders } from './use-mobile-session-terminal-input-senders'
-
-export type MobileSessionTerminalWebviewScope = MobileSessionTabSwitchingModel & {
-  terminalScrollOnUserInput: boolean
-}
+import type { MobileSessionTerminalWebviewScope } from './mobile-session-terminal-webview-scope'
 
 export function useMobileSessionTerminalWebview(scope: MobileSessionTerminalWebviewScope) {
   const {
@@ -24,7 +21,6 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTerminalWebv
     terminalUnsubsRef,
     initializedHandlesRef,
     terminalResume,
-    terminalRecoveryCoordinator,
     terminalDiagnosticsRef,
     webReadyHandlesRef,
     activeHandleRef,
@@ -60,7 +56,6 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTerminalWebv
       terminalRefs.current.set(handle, ref)
     } else {
       terminalRefs.current.delete(handle)
-      terminalRecoveryCoordinator?.cancelHandle(handle, terminalResume)
       terminalGestureInputBucketsRef.current.delete(handle)
       const queued = terminalGestureInputQueuesRef.current.get(handle)
       if (queued?.timer) {
@@ -98,7 +93,6 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTerminalWebv
         // Reload loses the xterm buffer; request fresh scrollback.
         const preserveExplicit = scope.explicitOpenHandlesRef.current.has(handle)
         unsubscribeTerminal(handle)
-        terminalRecoveryCoordinator?.escalateToFullSnapshot(handle, terminalResume)
         terminalResume.forget(handle)
         if (visibleTerminalHandlesRef.current.includes(handle)) {
           subscribeToTerminal(handle, preserveExplicit ? { intent: 'user' } : undefined)
@@ -107,7 +101,6 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTerminalWebv
       }
       if (wasAlreadyReady) {
         // A hidden document that reloaded lost its buffer too.
-        terminalRecoveryCoordinator?.escalateToFullSnapshot(handle, terminalResume)
         terminalResume.forget(handle)
       }
       // Lagging snapshots can clear a new tab’s active handle; its pending marker still authorizes ready subscribe.
@@ -283,5 +276,6 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTerminalWebv
   }
 }
 
-export type MobileSessionTerminalWebviewModel = MobileSessionTerminalWebviewScope &
-  ReturnType<typeof useMobileSessionTerminalWebview>
+export type MobileSessionTerminalWebviewModel = MobileSessionTabSwitchingModel & {
+  terminalScrollOnUserInput: boolean
+} & ReturnType<typeof useMobileSessionTerminalWebview>

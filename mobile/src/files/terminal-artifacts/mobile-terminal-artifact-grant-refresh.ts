@@ -52,17 +52,6 @@ export async function refreshTerminalArtifactSourceAfterGrantFailure(
   if (options.signal?.aborted || options.isCurrent?.() === false) {
     return null
   }
-  if (!reply.ok || !isRecord(reply.result)) {
-    return null
-  }
-  const rawOpenTarget = isRecord(reply.result.openTarget) ? reply.result.openTarget : null
-  if (
-    rawOpenTarget &&
-    rawOpenTarget.readOnly !== undefined &&
-    typeof rawOpenTarget.readOnly !== 'boolean'
-  ) {
-    return null
-  }
   const resolved = terminalArtifactPathResolve.interpret(reply)
   if (!resolved.accepted) {
     return null
@@ -83,14 +72,8 @@ export async function refreshTerminalArtifactSourceAfterGrantFailure(
     ...(source.pathText ? { pathText: source.pathText } : {}),
     ...(source.cwd ? { cwd: source.cwd } : {}),
     ...(source.nativeChatContext ? { nativeChatContext: source.nativeChatContext } : {}),
-    ...(source.readOnly === true || result.openTarget.readOnly === true
-      ? { readOnly: true as const }
-      : {})
+    ...(source.readOnly || result.openTarget.readOnly === true ? { readOnly: true as const } : {})
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 function isTerminalArtifactGrantFailure(

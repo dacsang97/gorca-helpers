@@ -1,8 +1,12 @@
+import { parseTerminalKittyKeyboardFlags } from '../../../../src/shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { readTerminalCellBox, type TerminalCellBox } from '../viewport/terminal-cell-box'
 import { fitDimensionsFromCell } from '../viewport/terminal-grid-fit'
-import type { TerminalWebViewHandle, TerminalWebViewProps } from './terminal-webview-contract'
-import { createTerminalWebViewImperativeHandle } from './terminal-webview-imperative-handle'
+import type {
+  TerminalInit,
+  TerminalWebViewHandle,
+  TerminalWebViewProps
+} from './terminal-webview-contract'
 import { useTerminalWebViewEngineErrorState } from './terminal-webview-engine-error-state'
 import { useTerminalWebReadyWatchdog } from './terminal-webview-ready-watchdog'
 import type { TerminalFrame, TerminalWebViewCommand } from './terminal-webview-messages'
@@ -108,22 +112,17 @@ export function useTerminalWebViewController(
 
   // Native coalesces busy PTY output to avoid paying bridge/IPC/paint overhead for every stream frame.
   const writeCoalescer = useMemo(
-    () =>
-      createTerminalDocumentWrites(postMessage, {
-        coalesce,
-        getGeneration: () => promises.currentGeneration()
-      }),
-    [coalesce, postMessage, promises]
+    () => createTerminalDocumentWrites(postMessage, { coalesce }),
+    [coalesce, postMessage]
   )
 
   useEffect(() => {
-    onDropPendingWriteRef.current = writeCoalescer.abortPending
+    onDropPendingWriteRef.current = writeCoalescer.ackParsed
     return () => {
       onDropPendingWriteRef.current = null
-      promises.abortReady()
       writeCoalescer.clear()
     }
-  }, [promises, writeCoalescer])
+  }, [writeCoalescer])
 
   const confirmWebReady = useCallback(
     (notifyParent: boolean) => {
@@ -163,12 +162,9 @@ export function useTerminalWebViewController(
       ) {
         confirmWebReady(false)
       } else if (msg.type === 'ready') {
-        promises.resolveReady(typeof msg.generation === 'number' ? msg.generation : undefined)
+        promises.resolveReady()
       } else if (msg.type === 'write-parsed' && typeof msg.ackId === 'number') {
-        writeCoalescer.ackParsed(
-          msg.ackId,
-          typeof msg.generation === 'number' ? msg.generation : undefined
-        )
+        writeCoalescer.ackParsed(msg.ackId)
       } else if (msg.type === 'cell-box') {
         cellBoxRef.current = readTerminalCellBox(msg)
         if (msg.refit === true) {
@@ -208,13 +204,12 @@ export function useTerminalWebViewController(
   const resetReadiness = useCallback(() => {
     isWebReadyRef.current = false
     pendingPingIdRef.current = null
-    promises.abortReady()
     pendingMessages.clear()
     writeCoalescer.clear()
     resetSyncedPredictiveEcho()
     cellBoxRef.current = null
     armWebReadyWatchdog()
-  }, [armWebReadyWatchdog, pendingMessages, promises, resetSyncedPredictiveEcho, writeCoalescer])
+  }, [armWebReadyWatchdog, pendingMessages, resetSyncedPredictiveEcho, writeCoalescer])
 
   const fitDimensions = useCallback(
     (frame: TerminalFrame) => {
@@ -229,28 +224,72 @@ export function useTerminalWebViewController(
 
   const handle = useMemo<TerminalWebViewHandle>(
     () => ({
-      ...createTerminalWebViewImperativeHandle({
-        armWebReadyWatchdog,
-        cellBoxRef,
-        engineError,
-        fitDimensions,
-        fontStyle,
-        hostSettingsRef,
-        isWebReadyRef,
-        pendingPingIdRef,
-        pingsOnForegroundRecovery,
-        postMessage,
-        promises,
-        sendToDocument,
-        terminalTheme,
-        textScale,
-        writeCoalescer
-      }),
-      ...predictiveEchoMethods
+      prepareForForegroundRecovery() {
+        if (!pingsOnForegroundRecovery()) {
+          return
+        }
+        // Only direct ping bypasses invalid readiness; queue init/write until this exact document proves liveness.
+        isWebReadyRef.current = false
+        armWebReadyWatchdog()
+        pendingPingIdRef.current = sendToDocument({ type: 'ping' })
+      },
+      write(data: string) {
+        writeCoalescer.write(data)
+      },
+      ...writeCoalescer.parseAck,
+      init({ cols, rows, initialData, preserveScroll, oscLinks, kittyFlags, frame }: TerminalInit) {
+        // Arm ready before posting init so a synchronous reply cannot be lost.
+        promises.armReady()
+        // The init snapshot supersedes buffered chunks; replaying them afterward would duplicate old output.
+        writeCoalescer.clear()
+        postMessage({
+          type: 'init',
+          cols,
+          rows,
+          initialData,
+          oscLinks,
+          kittyKeyboardFlags: parseTerminalKittyKeyboardFlags(kittyFlags),
+          terminalTheme,
+          ...hostSettingsRef.current,
+          fontScale: textScale,
+          fontStyle,
+          preserveScroll,
+          frame
+        })
+      },
+      resize(cols: number, rows: number, frame: TerminalFrame | null) {
+        // Flush prior writes before resize/reflow so terminal bytes stay ordered.
+        writeCoalescer.flushNow()
+        postMessage({ type: 'resize', cols, rows, frame })
+      },
+      reflow(cols: number, rows: number, frame: TerminalFrame | null) {
+        writeCoalescer.flushNow()
+        postMessage({ type: 'reflow', cols, rows, frame })
+      },
+      clear() {
+        writeCoalescer.clear()
+        postMessage({ type: 'clear' })
+      },
+      fitDimensions,
+      measuredCellBox: () => cellBoxRef.current,
+      scrollToBottom() {
+        writeCoalescer.flushNow()
+        postMessage({ type: 'scroll-to-bottom' })
+      },
+      resetZoom() {
+        postMessage({ type: 'reset-zoom' })
+      },
+      cancelSelect() {
+        postMessage({ type: 'cancel-select' })
+      },
+      doSelectAll() {
+        postMessage({ type: 'do-select-all' })
+      },
+      ...predictiveEchoMethods,
+      awaitReady: promises.awaitReady
     }),
     [
       armWebReadyWatchdog,
-      engineError,
       fitDimensions,
       pingsOnForegroundRecovery,
       postMessage,

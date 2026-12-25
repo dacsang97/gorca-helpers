@@ -20,7 +20,6 @@ export default withWorkspaceRoute(function MobileFilePreviewRoute() {
     nativeChatTab?: string | string[]
     nativeChatSession?: string | string[]
     confined?: string | string[]
-    readOnly?: string | string[]
     line?: string | string[]
     column?: string | string[]
     name?: string | string[]

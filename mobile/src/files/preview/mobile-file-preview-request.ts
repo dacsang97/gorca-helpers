@@ -215,7 +215,6 @@ export async function saveMobileTerminalArtifactPreview(
     if (verified.refreshed) {
       options.onTerminalArtifactSourceRefreshed?.(verified.source)
     }
-    if (writeSource.readOnly) { return previewError('This file is read-only') }
   }
   let write = await writeTerminalArtifactPreview(client, writeSource, content)
   if (options.isCurrent?.() === false) {
@@ -249,9 +248,11 @@ export async function saveMobileTerminalArtifactPreview(
   }
   options.onTerminalArtifactSourceRefreshed?.(refreshed)
   writeSource = verified.source
-  if (writeSource.readOnly) { return previewError('This file is read-only') }
   write = await writeTerminalArtifactPreview(client, writeSource, content)
-  return write.accepted ? { status: 'saved' } : previewErrorFromRefusal(write.refusal)
+  if (!write.accepted) {
+    return previewErrorFromRefusal(write.refusal)
+  }
+  return { status: 'saved' }
 }
 
 async function verifyTerminalArtifactBaseContent(
