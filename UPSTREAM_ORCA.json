@@ -1,7 +1,7 @@
 {
   "description": "Locked upstream Orca baseline from which gorca-helpers was extracted.",
   "upstreamRepo": "stablyai/orca",
-  "upstreamCommit": "6a8f7575584d3f2b2806c15626bb690859077f2f",
+  "upstreamCommit": "317dbf4d2a992fe17bd090b18ad15a98d81e4a67",
   "upstreamReleaseTag": "v1.4.323",
   "forkRepo": "dacsang97/orca",
   "forkCommit": "c7efa526ef04346fbf6bd77eed84e4a8d1a0552a",
