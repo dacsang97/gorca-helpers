@@ -1,7 +1,7 @@
 {
   "description": "Locked upstream Orca baseline from which gorca-helpers was extracted.",
   "upstreamRepo": "stablyai/orca",
-  "upstreamCommit": "92ac586b13b0314addefcecffcc8760c0d351f96",
+  "upstreamCommit": "98fac74d9b9db1a2d5893bc521f56c90c4e7b1b9",
   "upstreamReleaseTag": "v1.4.323",
   "forkRepo": "dacsang97/orca",
   "forkCommit": "c7efa526ef04346fbf6bd77eed84e4a8d1a0552a",
@@ -49,6 +49,13 @@
     "config/scripts/localization/catalog-validation/verify-localization-catalog-search-keywords.mjs",
     "config/scripts/localization/source-extraction/verify-localization-extraction.mjs",
     "config/scripts/locale-catalog/locale-ko-key-overrides.json",
-    "config/pnpmfile.cjs"
+    "config/pnpmfile.cjs",
+    "config/scripts/static-analysis/clone-result-cache/analysis-signature.mjs",
+    "config/scripts/static-analysis/clone-result-cache/clone-result-cache.mjs",
+    "config/scripts/localization/source-extraction/changed-translation-files.mjs",
+    "config/scripts/tool-invocation/process-failure-message.mjs",
+    "config/scripts/tool-invocation/pinned-bun-executable.mjs",
+    "config/scripts/git/pr-diff-base/git-pull-request-diff-base.mjs",
+    "config/scripts/localization/extraction-policy/localization-extraction-change-scope.mjs"
   ]
 }
