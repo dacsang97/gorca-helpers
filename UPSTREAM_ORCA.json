@@ -1,7 +1,7 @@
 {
   "description": "Locked upstream Orca baseline from which gorca-helpers was extracted.",
   "upstreamRepo": "stablyai/orca",
-  "upstreamCommit": "ba5f0f494ca329ab87ced2845c0cf1bf76473f48",
+  "upstreamCommit": "edef6a849fefc76b445feda933af0e07a59bbc5b",
   "upstreamReleaseTag": "v1.4.327",
   "forkRepo": "dacsang97/orca",
   "forkCommit": "c7efa526ef04346fbf6bd77eed84e4a8d1a0552a",
@@ -17,6 +17,7 @@
     "config/scripts/mobile-web-app",
     "config/dark-build-switches.cjs",
     "config/scripts/tool-invocation/script-entry-detection.mjs",
+    "config/scripts/tool-invocation/typescript-api.mjs",
     "config/scripts/desktop-distribution/runtime-verification/verify-packaged-mobile-web-bundle.cjs",
     "config/scripts/locale-catalog/locale-brand-mistranslations.mjs",
     "config/scripts/locale-catalog/locale-cjk-latin-spaced-terms.mjs",
