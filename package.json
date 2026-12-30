@@ -19,6 +19,7 @@
     "@jridgewell/sourcemap-codec": "1.6.0",
     "esbuild": "^0.28.2",
     "oxc-transform-react": "~0.152.0",
+    "rolldown": "^1.5.1",
     "typescript-api": "npm:typescript@6.0.3",
     "zod": "~4.6.7"
   }
