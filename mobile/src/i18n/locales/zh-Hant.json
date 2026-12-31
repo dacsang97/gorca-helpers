@@ -122,7 +122,8 @@
     },
     "resume": {
       "hostConnectionChanged": "主機連線已變更。請再次嘗試繼續討論串。",
-      "metadataFailed": "無法載入工作區中繼資料。"
+      "metadataFailed": "無法載入工作區中繼資料。",
+      "oldFolder": "此對話串曾在 {{folder}} 中執行，其工作區之後可能已移動。若要繼續，請使用電腦上的 Orca。"
     },
     "interrupted": {
       "failed": "無法恢復已中斷的聊天。",
@@ -4283,6 +4284,12 @@
     }
   },
   "session": {
+    "accountRefusal": {
+      "removed": "{{agent}} 帳戶已移除",
+      "removedDetail": "此終端機的對話已隨之刪除。",
+      "unreadable": "無法讀取 {{agent}} 帳戶",
+      "tryAgain": "再試一次"
+    },
     "accessoryKeys": {
       "dismissKeyboard": "收起鍵盤",
       "sendKey": "傳送 {{label}}",
@@ -5683,6 +5690,10 @@
       "confirmMessage": "分支會回到先前的狀態，已完成的衝突解決結果將會遺失。",
       "abortRebase": "中止重定基底",
       "aborting": "正在中止…"
+    },
+    "forcePushConfirm": {
+      "title": "要強制推送 {{branch}} 嗎？",
+      "message": "這會用你的提交取代遠端上的該分支，其他人推送到那裡的提交可能會遺失。"
     },
     "content": {
       "cancelGeneration": "取消產生提交訊息",

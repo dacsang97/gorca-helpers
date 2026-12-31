@@ -196,7 +196,8 @@
     },
     "resume": {
       "hostConnectionChanged": "La conexión con el host cambió. Vuelve a intentar reanudar.",
-      "metadataFailed": "No se pudieron cargar los metadatos del espacio de trabajo."
+      "metadataFailed": "No se pudieron cargar los metadatos del espacio de trabajo.",
+      "oldFolder": "Este hilo se ejecutó en {{folder}} y es posible que su espacio de trabajo se haya movido desde entonces. Para reanudarlo, usa Orca en tu ordenador."
     },
     "interrupted": {
       "failed": "No se pudieron reanudar los chats interrumpidos.",
@@ -4476,6 +4477,12 @@
     }
   },
   "session": {
+    "accountRefusal": {
+      "removed": "Cuenta de {{agent}} eliminada",
+      "removedDetail": "La conversación de esta terminal se eliminó con ella.",
+      "unreadable": "No se pudo leer la cuenta de {{agent}}",
+      "tryAgain": "Intentar de nuevo"
+    },
     "accessoryKeys": {
       "dismissKeyboard": "Ocultar teclado",
       "sendKey": "Enviar {{label}}",
@@ -5896,6 +5903,10 @@
       "confirmMessage": "La rama vuelve al estado en que estaba y se pierden los archivos resueltos.",
       "abortRebase": "Abortar rebase",
       "aborting": "Abortando…"
+    },
+    "forcePushConfirm": {
+      "title": "¿Hacer force push de {{branch}}?",
+      "message": "Esto reemplaza la rama en el remoto por tus commits. Se pueden perder los commits que otros hayan subido allí."
     },
     "content": {
       "cancelGeneration": "Cancelar la generación del mensaje de commit",

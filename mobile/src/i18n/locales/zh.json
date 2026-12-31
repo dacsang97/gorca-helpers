@@ -122,7 +122,8 @@
     },
     "resume": {
       "hostConnectionChanged": "主机连接已变化，请重试恢复",
-      "metadataFailed": "无法加载工作区元数据。"
+      "metadataFailed": "无法加载工作区元数据。",
+      "oldFolder": "此会话曾在 {{folder}} 中运行，其工作区之后可能已移动。要恢复，请使用电脑上的 Orca。"
     },
     "interrupted": {
       "failed": "无法恢复已中断的聊天",
@@ -4283,6 +4284,12 @@
     }
   },
   "session": {
+    "accountRefusal": {
+      "removed": "{{agent}} 账户已移除",
+      "removedDetail": "此终端的对话已随之删除。",
+      "unreadable": "无法读取 {{agent}} 账户",
+      "tryAgain": "重试"
+    },
     "accessoryKeys": {
       "dismissKeyboard": "关闭键盘",
       "sendKey": "发送 {{label}}",
@@ -5683,6 +5690,10 @@
       "confirmMessage": "分支会恢复到之前的状态，已解决冲突的文件会丢失",
       "abortRebase": "中止变基",
       "aborting": "正在中止…"
+    },
+    "forcePushConfirm": {
+      "title": "要强制推送 {{branch}} 吗？",
+      "message": "这会用你的提交替换远程上的该分支，其他人推送到那里的提交可能会丢失"
     },
     "content": {
       "cancelGeneration": "取消生成提交信息",

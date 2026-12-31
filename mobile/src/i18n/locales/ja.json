@@ -194,7 +194,8 @@
     },
     "resume": {
       "hostConnectionChanged": "ホストとの接続が変わりました。もう一度再開してください。",
-      "metadataFailed": "ワークスペースのメタデータを読み込めませんでした。"
+      "metadataFailed": "ワークスペースのメタデータを読み込めませんでした。",
+      "oldFolder": "このスレッドは {{folder}} で実行されていましたが、その後ワークスペースが移動した可能性があります。再開するには、コンピューターの Orca を使用してください。"
     },
     "interrupted": {
       "failed": "中断されたチャットを再開できませんでした。",
@@ -4352,6 +4353,12 @@
     }
   },
   "session": {
+    "accountRefusal": {
+      "removed": "{{agent}} アカウントは削除されました",
+      "removedDetail": "このターミナルの会話も一緒に削除されました。",
+      "unreadable": "{{agent}} アカウントを読み取れませんでした",
+      "tryAgain": "もう一度試す"
+    },
     "accessoryKeys": {
       "dismissKeyboard": "キーボードを閉じる",
       "sendKey": "{{label}} を送信",
@@ -5752,6 +5759,10 @@
       "confirmMessage": "ブランチは元の状態に戻り、解決済みのファイルの内容は失われます。",
       "abortRebase": "リベースを中止する",
       "aborting": "中止中…"
+    },
+    "forcePushConfirm": {
+      "title": "{{branch}} を強制プッシュしますか？",
+      "message": "リモートのブランチがあなたのコミットで置き換えられます。他の人がプッシュしたコミットは失われる可能性があります。"
     },
     "content": {
       "cancelGeneration": "コミットメッセージの生成をキャンセル",
